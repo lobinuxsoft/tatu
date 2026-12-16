@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1](https://github.com/lobinuxsoft/tatu/compare/v0.20.0...v0.20.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **egs:** hide a description that only repeats the title ([50ad826](https://github.com/lobinuxsoft/tatu/commit/50ad826df35fb6f8809d970a3a9bbb40489aa9ae))
+* **egs:** hide a description that only repeats the title ([29e18a9](https://github.com/lobinuxsoft/tatu/commit/29e18a9448cc40d475d121bc0b92495e920e217a))
+
 ## [0.20.0](https://github.com/lobinuxsoft/tatu/compare/v0.19.2...v0.20.0) (2026-12-16)
 
 
