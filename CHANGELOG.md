@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.2](https://github.com/lobinuxsoft/tatu/compare/v0.20.1...v0.20.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **egs:** read the JSON manifest format Epic still serves for some games ([9535a9e](https://github.com/lobinuxsoft/tatu/commit/9535a9ecd6419ba41349cae08637ed1becd8a851))
+* **egs:** read the JSON manifest format Epic still serves for some games ([79588ef](https://github.com/lobinuxsoft/tatu/commit/79588efca0695edbe7b5fbe09f8c01bf683d9a50))
+
 ## [0.20.1](https://github.com/lobinuxsoft/tatu/compare/v0.20.0...v0.20.1) (2026-12-16)
 
 
