@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.3](https://github.com/lobinuxsoft/tatu/compare/v0.20.2...v0.20.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **drm:** show why Epic DRM is missing and match more PCGamingWiki titles ([2cd2df6](https://github.com/lobinuxsoft/tatu/commit/2cd2df6a1c1cc6c5ef2c2a8ecd6e022b49c8993d))
+* **drm:** show why Epic DRM is missing and match more PCGamingWiki titles ([45e255a](https://github.com/lobinuxsoft/tatu/commit/45e255a1601685cee949b41ebf77a2618b2babfa))
+
 ## [0.20.2](https://github.com/lobinuxsoft/tatu/compare/v0.20.1...v0.20.2) (2026-12-16)
 
 
