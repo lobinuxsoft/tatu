@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.20.0](https://github.com/lobinuxsoft/tatu/compare/v0.19.2...v0.20.0) (2026-12-16)
+
+
+### Features
+
+* **app:** update check and signed self-update from GitHub releases ([ab136bb](https://github.com/lobinuxsoft/tatu/commit/ab136bbc33d0bce7232e3b3d0ebcc58a189f4b84))
+* **app:** update check and signed self-update from GitHub releases ([520ec56](https://github.com/lobinuxsoft/tatu/commit/520ec560ce605d2d7f0461c2278c3e3e3a174578)), closes [#384](https://github.com/lobinuxsoft/tatu/issues/384)
+* **updater:** set the release-signing public key ([3f97256](https://github.com/lobinuxsoft/tatu/commit/3f9725660c7a94c65e85ab4c10862a41e8b9c16e))
+
 ## [0.19.2](https://github.com/lobinuxsoft/tatu/compare/v0.19.1...v0.19.2) (2026-11-19)
 
 
