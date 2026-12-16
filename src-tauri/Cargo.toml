@@ -59,6 +59,10 @@ tatu-android = { path = "../crates/tatu-android" }
 # release, DLSS swaps — every game file a patch replaces backed up inside the
 # game folder so it reverts. Its own crate, same split as tatu-android.
 tatu-upscalers = { path = "../crates/tatu-upscalers" }
+# Self-update from the project's own GitHub Releases: checks the latest
+# release, downloads the asset matching how this copy was installed and
+# verifies it against the release's checksums-sha256.txt before swapping it in.
+tatu-updater = { path = "../crates/tatu-updater" }
 
 # The cheat runtime is the Linux ptrace backend (nix, /proc, ELF symbols).
 # Windows gets the tracker only until tatu-win lands (#181); gating the deps

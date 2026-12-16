@@ -356,7 +356,11 @@ pub async fn fetch_gog_cartridge_trailer(
 /// no-op copy after the first call for a given cartridge; the real fetch
 /// happens at most once per Tatu install, cached outside the cartridge.
 #[tauri::command]
-pub async fn bundle_linux_runtime(mount_point: String) -> Result<(), String> {
+pub async fn bundle_linux_runtime(
+    mount_point: String,
+    busy: State<'_, crate::busy::LongTasks>,
+) -> Result<(), String> {
+    let _busy = busy.begin();
     cartridge::bundle_linux_runtime(PathBuf::from(mount_point)).await
 }
 
@@ -366,7 +370,12 @@ pub async fn bundle_linux_runtime(mount_point: String) -> Result<(), String> {
 /// USB stick can stall a sync file op long enough to freeze all of Tatu's
 /// IPC if it isn't pushed off the async runtime's worker thread.
 #[tauri::command]
-pub async fn install_launcher_binaries(app: AppHandle, mount_point: String) -> Result<(), String> {
+pub async fn install_launcher_binaries(
+    app: AppHandle,
+    mount_point: String,
+    busy: State<'_, crate::busy::LongTasks>,
+) -> Result<(), String> {
+    let _busy = busy.begin();
     let linux_binary = app
         .path()
         .resolve(
@@ -401,7 +410,9 @@ pub async fn format_as_cartridge(
     device: String,
     expected_label: String,
     expected_bytes: u64,
+    busy: State<'_, crate::busy::LongTasks>,
 ) -> Result<(), String> {
+    let _busy = busy.begin();
     cartridge::format_as_cartridge(&device, &expected_label, expected_bytes).await
 }
 
@@ -479,7 +490,9 @@ pub async fn install_non_steam_to_cartridge(
     state: State<'_, SharedState>,
     non_steam_id: u64,
     mount_point: String,
+    busy: State<'_, crate::busy::LongTasks>,
 ) -> Result<cartridge::CartridgeApp, String> {
+    let _busy = busy.begin();
     let game = {
         let s = state.lock().map_err(|e| e.to_string())?;
         s.non_steam

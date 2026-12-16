@@ -197,8 +197,10 @@ pub fn gog_download_game(
 
     let cancel = Arc::new(AtomicBool::new(false));
     *cancel_state.0.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
+    let busy = app.state::<crate::busy::LongTasks>().begin();
 
     std::thread::spawn(move || {
+        let _busy = busy;
         if let Err(e) = run_gog_download(
             &app,
             &tokens,

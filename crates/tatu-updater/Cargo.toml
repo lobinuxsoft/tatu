@@ -1,0 +1,25 @@
+[package]
+name = "tatu-updater"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Self-update from Tatu's own GitHub Releases: finds the latest release, downloads the asset that matches how this copy was installed (AppImage, Linux tarball, Windows zip), verifies it against the release's checksums-sha256.txt and swaps it in place. No Tauri dependency."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+# Same majors the rest of the workspace already uses, so no second copy of
+# any of them lands in the dep tree.
+ureq = "3"
+flate2 = "1"
+tar = "0.4"
+zip = "8"
+# Signature check (#384): the same small, dependency-free verifier
+# tauri-plugin-updater uses; only verification lives in the app, signing is
+# CI-only with a key the app never sees.
+minisign-verify = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

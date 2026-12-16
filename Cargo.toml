@@ -9,4 +9,5 @@ members = [
     "crates/tatu-mem",
     "crates/tatu-android",
     "crates/tatu-upscalers",
+    "crates/tatu-updater",
 ]

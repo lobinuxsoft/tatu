@@ -11,6 +11,7 @@ import { doSync, doSyncNonSteam, doScanSizes, doFetchAllDrm, doFetchAllDetails, 
 import { loadSettingsUI, checkConfigWarning, installSettingsHandlers } from "./js/settings.js";
 import { initTheme, installThemeSwitcher } from "./js/themes.js";
 import { openCartridgeManagePanel } from "./js/panel/cartridge_manage.js";
+import { installUpdater, checkForUpdates } from "./js/updater.js";
 
 initTheme();
 
@@ -299,6 +300,10 @@ installSettingsHandlers();
 installThemeSwitcher();
 installExternalLinks();
 installModalA11y();
+installUpdater();
 
 getVersion().then(v => { document.getElementById("appVersion").textContent = "v" + v; });
 init();
+// Off the critical path: the library loads first, the banner shows up when
+// (and if) GitHub answers.
+checkForUpdates();
