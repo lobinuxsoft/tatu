@@ -45,6 +45,11 @@ struct Download {
 }
 
 impl Downloads {
+    /// No OptiScaler/DLSS download is in flight.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.0.lock().is_ok_and(|r| r.by_token.is_empty())
+    }
+
     /// A download the tab can cancel by `token`, before knowing what it will
     /// fetch ([`Download::reserve`]). Held by the work it belongs to, which
     /// outlives the command's borrow of the state.
@@ -108,6 +113,11 @@ struct BusyGuard<'a> {
 }
 
 impl PcBusy {
+    /// No patch, revert or install is touching any game right now.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.0.lock().is_ok_and(|set| set.is_empty())
+    }
+
     fn claim(&self, root: &Path) -> Result<BusyGuard<'_>, String> {
         let mut set = self.0.lock().map_err(|e| e.to_string())?;
         if !set.insert(root.to_path_buf()) {

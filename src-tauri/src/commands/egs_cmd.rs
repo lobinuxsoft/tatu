@@ -246,8 +246,10 @@ pub fn egs_download_game(
 
     let cancel = Arc::new(AtomicBool::new(false));
     *cancel_state.0.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
+    let busy = app.state::<crate::busy::LongTasks>().begin();
 
     std::thread::spawn(move || {
+        let _busy = busy;
         if let Err(e) = run_egs_download(&app, &tokens, &game, &mount_point, &cancel) {
             // Same "cancellation isn't a failure" distinction
             // `gog_cmd::gog_download_game` already draws — the button that
