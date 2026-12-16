@@ -1,7 +1,13 @@
 import { esc } from "../utils.js";
 
+// Source the backend uses when PCGamingWiki couldn't be asked at all (no
+// credentials, failed login, failed request): nothing was classified, so
+// the panel says "Sin datos" and the explanation says why.
+export const DRM_UNAVAILABLE_SOURCE = "unavailable";
+
 function drmStatusLabel(info) {
   if (!info || !info.status) return { icon: "", label: "DRM: Desconocido", cls: "tag-drm-unknown" };
+  if (info.source === DRM_UNAVAILABLE_SOURCE) return { icon: "", label: "DRM: Sin datos", cls: "tag-drm-unknown" };
   const k = info.status.kind;
   if (k === "drm_free") return { icon: "\u{1F513}", label: "DRM: Ninguno", cls: "tag-drm-free" };
   if (k === "steam_only") return { icon: "\u{1F6E1}", label: "DRM: Solo Steam", cls: "tag-drm-steam" };
@@ -45,7 +51,9 @@ export function renderDrmExplanation(info) {
     : (info.status && info.status.kind === "drm_free" ? "drm-impact-ok" : "drm-impact-muted");
   const heading = affects
     ? "\u26A0 Afecta tu copia"
-    : (info.status && info.status.kind === "drm_free" ? "\u2705 Tu copia es libre de DRM" : "\u2139 Impacto desconocido");
+    : info.source === DRM_UNAVAILABLE_SOURCE
+      ? "\u2139 No se pudo consultar PCGamingWiki"
+      : (info.status && info.status.kind === "drm_free" ? "\u2705 Tu copia es libre de DRM" : "\u2139 Impacto desconocido");
   const text = info.explanation || info.notes || "";
   return `<div class="drm-impact ${cls}"><div class="drm-impact-heading">${heading}</div><div class="drm-impact-text">${esc(text)}</div></div>`;
 }
@@ -68,7 +76,7 @@ function gogSearchUrl(name) {
 }
 
 export function renderPreservabilityBlock(info, gameName) {
-  if (!info) return "";
+  if (!info || info.source === DRM_UNAVAILABLE_SOURCE) return "";
   const p = preservabilityInfo(info);
   const hint = info.preservability_hint || "";
   let extra = "";

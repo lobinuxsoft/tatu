@@ -156,6 +156,25 @@ pub(super) fn fetch_from_pcgamingwiki(agent: &ureq::Agent, app_id: u64) -> Optio
     })
 }
 
+/// Asks PCGamingWiki which of `variants` it has a page for, following its
+/// own title normalization and redirects (one request for all of them).
+/// `None` means the request itself failed; `Some(None)` means PCGW answered
+/// and has no page under any of them. See `epic::pick_resolved_title`.
+pub(super) fn resolve_pcgw_title(
+    agent: &ureq::Agent,
+    variants: &[String],
+) -> Option<Option<String>> {
+    if variants.is_empty() {
+        return Some(None);
+    }
+    let url = format!(
+        "{PCGW_API}?action=query&redirects=1&format=json&formatversion=2&titles={}",
+        urlencoding::encode(&variants.join("|"))
+    );
+    let body: serde_json::Value = agent.get(&url).call().ok()?.body_mut().read_json().ok()?;
+    Some(super::epic::pick_resolved_title(variants, &body))
+}
+
 /// Same Cargo query as `fetch_from_pcgamingwiki`, but keyed by the wiki
 /// page title instead of a Steam AppID (#345) — EGS games have no Steam
 /// AppID to query by at all. `_pageName` is the same field the two tables

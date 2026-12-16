@@ -1,4 +1,5 @@
 mod classify;
+mod epic;
 mod gog;
 mod hints;
 mod sources;
@@ -12,6 +13,7 @@ mod vendors;
 #[cfg(unix)]
 mod probe;
 
+pub use epic::{EpicDrmUnavailable, epic_drm_unavailable};
 pub use types::{DrmInfo, DrmStatus, Preservability};
 
 use classify::{RawDrm, merge, merge_epic};
@@ -19,7 +21,9 @@ use gog::upgrade_if_on_gog;
 #[cfg(unix)]
 use probe::upgrade_from_installed_files;
 pub use sources::login_pcgw;
-use sources::{fetch_from_pcgamingwiki, fetch_from_pcgamingwiki_by_title, fetch_from_steam};
+use sources::{
+    fetch_from_pcgamingwiki, fetch_from_pcgamingwiki_by_title, fetch_from_steam, resolve_pcgw_title,
+};
 
 /// Fetch DRM information for a Steam app ID, querying Steam Store and
 /// PCGamingWiki and merging the results with a Steam-copy-centric heuristic.
@@ -67,36 +71,55 @@ pub fn fetch_drm_info(app_id: u64, pcgw_agent: Option<&ureq::Agent>) -> Result<D
     Ok(info)
 }
 
+/// Logs into PCGamingWiki for the Epic DRM lookup, telling apart "no
+/// credentials saved" from "the login didn't work" so the panel can say
+/// which one to fix.
+pub fn pcgw_session(username: &str, bot_password: &str) -> Result<ureq::Agent, EpicDrmUnavailable> {
+    if username.trim().is_empty() || bot_password.is_empty() {
+        return Err(EpicDrmUnavailable::NoCredentials);
+    }
+    login_pcgw(username, bot_password).ok_or(EpicDrmUnavailable::LoginFailed)
+}
+
 /// Fetch DRM information for an EGS game's own release, by title (#345) —
 /// EGS games have no Steam AppID to query Steam Store or PCGW's
 /// `Steam_AppID`-keyed lookup with, so this only ever talks to PCGamingWiki,
-/// keyed by the wiki page title. `pcgw_agent` is `None` under the exact same
-/// circumstances `fetch_drm_info` treats the same way — PCGW is skipped,
-/// not an error.
+/// keyed by the wiki page title.
+///
+/// The Epic title is first matched to a PCGW page through
+/// `epic::title_variants` and PCGW's own redirects (so "Control Ultimate
+/// Edition" finds "Control"). If that lookup fails or finds nothing, the
+/// original title is still queried directly, same as before variants
+/// existed, so this can only find more pages than it used to, never fewer.
+/// A game PCGW has no page for comes back as `Unknown` with
+/// `epic::NO_PAGE_SOURCE`; only a failed DRM query is an error.
 pub fn fetch_epic_drm_info(
     title: &str,
-    pcgw_agent: Option<&ureq::Agent>,
-) -> Result<DrmInfo, String> {
-    let mut raw = RawDrm::default();
+    agent: &ureq::Agent,
+) -> Result<DrmInfo, EpicDrmUnavailable> {
+    let variants = epic::title_variants(title);
+    let page = resolve_pcgw_title(agent, &variants)
+        .flatten()
+        .unwrap_or_else(|| title.trim().to_string());
 
-    if let Some(agent) = pcgw_agent
-        && let Some(pcgw) = fetch_from_pcgamingwiki_by_title(agent, title)
-    {
-        raw.pcgw_stores = pcgw.stores;
-        raw.pcgw_uses = pcgw.uses;
-        raw.pcgw_removed = pcgw.removed;
-        raw.pcgw_retail = pcgw.retail;
-        raw.pcgw_has_entry = pcgw.has_entry;
-        raw.pcgw_ok = true;
+    let pcgw =
+        fetch_from_pcgamingwiki_by_title(agent, &page).ok_or(EpicDrmUnavailable::RequestFailed)?;
+
+    let has_entry = pcgw.has_entry;
+    let raw = RawDrm {
+        pcgw_stores: pcgw.stores,
+        pcgw_uses: pcgw.uses,
+        pcgw_removed: pcgw.removed,
+        pcgw_retail: pcgw.retail,
+        pcgw_has_entry: has_entry,
+        pcgw_ok: true,
+        ..RawDrm::default()
+    };
+    let mut info = merge_epic(raw, now_secs());
+    if !has_entry {
+        info.source = epic::NO_PAGE_SOURCE.into();
     }
-
-    if !raw.pcgw_ok {
-        return Err(
-            "PCGamingWiki request failed (no bot credentials, or the request itself failed)".into(),
-        );
-    }
-
-    Ok(merge_epic(raw, now_secs()))
+    Ok(info)
 }
 
 fn now_secs() -> u64 {
@@ -157,7 +180,7 @@ mod tests {
             pcgw.stores
         );
 
-        let info = fetch_epic_drm_info("Batman: Arkham Knight", Some(&agent))
+        let info = fetch_epic_drm_info("Batman: Arkham Knight", &agent)
             .expect("fetch_epic_drm_info failed");
         assert_ne!(
             info.status,

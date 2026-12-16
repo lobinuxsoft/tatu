@@ -30,6 +30,15 @@ fn drm_cache_is_stale(cached: &drm::DrmInfo, now: u64) -> bool {
     false
 }
 
+/// EGS cache entries get one extra reason to be stale: `Unknown` with
+/// source `"none"` is a "no PCGW page" answer from before title variants
+/// existed (it's now recorded with its own source label), so it deserves one
+/// more try with the variants rather than waiting out the 30-day TTL.
+fn egs_drm_cache_is_stale(cached: &drm::DrmInfo, now: u64) -> bool {
+    drm_cache_is_stale(cached, now)
+        || (matches!(cached.status, drm::DrmStatus::Unknown) && cached.source == "none")
+}
+
 #[tauri::command]
 pub fn fetch_all_drm(app: tauri::AppHandle, state: State<'_, SharedState>) -> Result<(), String> {
     let s = state.lock().map_err(|e| e.to_string())?;
@@ -136,19 +145,25 @@ pub fn fetch_all_egs_drm(
         .filter(|g| {
             s.egs_drm_cache
                 .get(&g.id)
-                .map(|cached| drm_cache_is_stale(cached, now))
+                .map(|cached| egs_drm_cache_is_stale(cached, now))
                 .unwrap_or(true)
         })
         .map(|g| (g.id, g.title.clone()))
         .collect();
-    let pcgw_agent = drm::login_pcgw(&s.pcgw_username, &s.pcgw_bot_password);
+    let pcgw_session = drm::pcgw_session(&s.pcgw_username, &s.pcgw_bot_password);
     drop(s);
 
     let app_clone = app.clone();
     std::thread::spawn(move || {
         let total = pending.len();
         for (i, (app_id, title)) in pending.iter().enumerate() {
-            let info = match drm::fetch_epic_drm_info(title, pcgw_agent.as_ref()) {
+            let fetched = pcgw_session
+                .as_ref()
+                .map_err(|reason| *reason)
+                .and_then(|agent| drm::fetch_epic_drm_info(title, agent));
+            // Nothing learned about the game when PCGW couldn't be asked,
+            // so nothing is cached; the game is simply retried next run.
+            let info = match fetched {
                 Ok(v) => v,
                 Err(_) => {
                     let _ = app_clone.emit(
@@ -182,26 +197,34 @@ pub async fn get_egs_game_drm(
     title: String,
     state: State<'_, SharedState>,
 ) -> Result<drm::DrmInfo, String> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
     let (pcgw_username, pcgw_bot_password) = {
         let s = state.lock().map_err(|e| e.to_string())?;
-        if let Some(cached) = s.egs_drm_cache.get(&app_id) {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs();
-            if !drm_cache_is_stale(cached, now) {
-                return Ok(cached.clone());
-            }
+        if let Some(cached) = s.egs_drm_cache.get(&app_id)
+            && !egs_drm_cache_is_stale(cached, now)
+        {
+            return Ok(cached.clone());
         }
         (s.pcgw_username.clone(), s.pcgw_bot_password.clone())
     };
 
-    let info = tokio::task::spawn_blocking(move || {
-        let pcgw_agent = drm::login_pcgw(&pcgw_username, &pcgw_bot_password);
-        drm::fetch_epic_drm_info(&title, pcgw_agent.as_ref())
+    let fetched = tokio::task::spawn_blocking(move || {
+        drm::pcgw_session(&pcgw_username, &pcgw_bot_password)
+            .and_then(|agent| drm::fetch_epic_drm_info(&title, &agent))
     })
     .await
-    .map_err(|e| e.to_string())??;
+    .map_err(|e| e.to_string())?;
+
+    // When PCGW couldn't be asked (no credentials, failed login, failed
+    // request), say why instead of failing, and don't cache it: it isn't
+    // a fact about the game, and the next open should try again.
+    let info = match fetched {
+        Ok(info) => info,
+        Err(reason) => return Ok(drm::epic_drm_unavailable(reason, now)),
+    };
 
     let mut s = state.lock().map_err(|e| e.to_string())?;
     s.egs_drm_cache.insert(app_id, info.clone());
