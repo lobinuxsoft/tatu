@@ -11,6 +11,9 @@ on:
       # `minisign -G -W`). The app only installs updates signed by it (#384).
       MINISIGN_SECRET_KEY:
         required: false
+      # Only if that key was created with a password.
+      MINISIGN_PASSWORD:
+        required: false
   workflow_dispatch:
     inputs:
       tag_name:
@@ -472,6 +475,7 @@ jobs:
       - name: Sign release assets
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
           TAG: ${{ inputs.tag_name }}
         run: |
           if [ -z "$MINISIGN_SECRET_KEY" ]; then
@@ -483,10 +487,22 @@ jobs:
           printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
           chmod 600 "$key"
           cd release
+          # minisign reads the password from stdin. A key made with an empty
+          # password still asks for one, and a -W key ignores it, so always
+          # feed a line. A signing failure must not cost the release its
+          # downloads: warn, drop the partial signatures and carry on unsigned.
+          signed=1
           for f in Tatu.AppImage tatu-tracker-linux-amd64.tar.gz tatu-tracker-windows-amd64.zip; do
-            minisign -S -s "$key" -m "$f" -x "$f.minisig" -t "tatu $TAG $f" < /dev/null
+            if ! printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$key" -m "$f" -x "$f.minisig" -t "tatu $TAG $f"; then
+              signed=0
+              break
+            fi
           done
           rm -f "$key"
+          if [ "$signed" = 0 ]; then
+            rm -f ./*.minisig
+            echo "::warning::Signing failed (wrong key or missing MINISIGN_PASSWORD): this release won't be installable from the app's update button."
+          fi
 
       - name: Write checksums
         run: |
