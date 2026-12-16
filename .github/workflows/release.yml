@@ -432,6 +432,15 @@ jobs:
     name: Upload Release Assets
     needs: [build, appimage, godot-launcher]
     runs-on: ubuntu-latest
+    # Two runs for the same tag (release-please's call plus a manual
+    # dispatch) used to upload at the same time. Builds aren't byte-for-byte
+    # reproducible, so a file and its .minisig or checksum line could come
+    # from different runs and the in-app updater would refuse the release.
+    # One upload per tag at a time: the later run waits and then replaces
+    # every asset with its own matching set.
+    concurrency:
+      group: release-upload-${{ inputs.tag_name }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
         with:
