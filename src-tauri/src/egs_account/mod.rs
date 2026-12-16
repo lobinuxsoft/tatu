@@ -353,11 +353,7 @@ pub fn resolve_details(access_token: &str, entry: &EgsLibraryEntry) -> Option<Eg
         "DieselGameBox",
     ]);
     let background_url = image_url(&["DieselStoreFrontWide", "DieselGameBox", "DieselGameBoxTall"]);
-    let description = item
-        .get("description")
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
-        .filter(|s| !s.is_empty());
+    let description = real_description(item.get("description").and_then(|v| v.as_str()), &title);
     let developers = item
         .get("developer")
         .and_then(|v| v.as_str())
@@ -437,6 +433,21 @@ fn get_json_retrying(url: &str, access_token: &str) -> Option<serde_json::Value>
 /// silently corrupt roughly half of all derived ids the moment they left
 /// Rust. 2^52 distinct values is still astronomically more than any
 /// personal EGS library will ever hold.
+/// The catalog's `description` is usually just the title again
+/// ("Batman™ Arkham Knight"), not real prose (#347). Showing that under
+/// "Descripción" is worse than showing nothing, so it's dropped when it
+/// matches the title, ignoring case, spacing and ™/®/© marks.
+fn real_description(raw: Option<&str>, title: &str) -> Option<String> {
+    let text = raw.map(str::trim).filter(|s| !s.is_empty())?;
+    let key = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !matches!(c, '™' | '®' | '©') && !c.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    (key(text) != key(title)).then(|| text.to_string())
+}
+
 fn derive_app_id(catalog_item_id: &str) -> u64 {
     let digest = Sha256::digest(catalog_item_id.as_bytes());
     let full = u64::from_be_bytes(digest[..8].try_into().expect("sha256 digest is >= 8 bytes"));
@@ -510,6 +521,35 @@ mod tests {
         assert!(is_extra_content(&artbook));
         assert!(!is_extra_content(&uncategorised));
         assert!(!is_extra_content(&serde_json::json!({})));
+    }
+
+    #[test]
+    fn drops_a_description_that_only_repeats_the_title() {
+        let title = "Batman™ Arkham Knight";
+        assert_eq!(real_description(Some("Batman™ Arkham Knight"), title), None);
+        assert_eq!(
+            real_description(Some("  batman arkham knight "), title),
+            None
+        );
+        assert_eq!(
+            real_description(Some("Batman® Arkham Knight™"), title),
+            None
+        );
+        assert_eq!(real_description(Some(""), title), None);
+        assert_eq!(real_description(None, title), None);
+    }
+
+    #[test]
+    fn keeps_a_real_description() {
+        let prose = "Batman™: Arkham Knight brings the Arkham trilogy to its conclusion.";
+        assert_eq!(
+            real_description(Some(prose), "Batman™ Arkham Knight"),
+            Some(prose.to_string())
+        );
+        assert_eq!(
+            real_description(Some("  Text with spaces around.  "), "Game"),
+            Some("Text with spaces around.".to_string())
+        );
     }
 
     #[test]
