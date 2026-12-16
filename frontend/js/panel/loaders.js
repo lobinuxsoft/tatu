@@ -5,7 +5,7 @@ import { doneLoading, startLoading } from "../loading.js";
 import { renderSteam } from "../render/steam.js";
 import { renderEgs } from "../render/egs.js";
 import { emit } from "../tauri.js";
-import { renderDrmBadge, renderDrmExplanation, renderPreservabilityBlock } from "./drm_view.js";
+import { DRM_UNAVAILABLE_SOURCE, renderDrmBadge, renderDrmExplanation, renderPreservabilityBlock } from "./drm_view.js";
 import { openCartridgeModal } from "../modals/cartridge.js";
 import { headerImg, infoRow, infoRowInner, tagsRow } from "./detail_template.js";
 
@@ -241,8 +241,10 @@ export async function loadDrm(gameId) {
 export async function loadEgsDrm(gameId, title) {
   try {
     const info = await invoke("get_egs_game_drm", { appId: gameId, title });
-    state.egsDrmCache[gameId] = info;
-    refreshEgsLibraryViews();
+    if (info.source !== DRM_UNAVAILABLE_SOURCE) {
+      state.egsDrmCache[gameId] = info;
+      refreshEgsLibraryViews();
+    }
     if (state.panelGameId !== gameId) return;
     const el = document.getElementById("dpEgsDrm");
     if (!el) return;
@@ -251,10 +253,13 @@ export async function loadEgsDrm(gameId, title) {
     const preservation = renderPreservabilityBlock(info, title);
     el.innerHTML = infoRowInner("DRM", `${badge}${explanation}${preservation}`, "div", "drm-detail-value");
   } catch (_) {
+    // The backend already turns "PCGamingWiki couldn't be asked" into a
+    // normal answer that says why; this only catches something unexpected,
+    // which still isn't the game's fault, so it reads as missing data.
     const el = document.getElementById("dpEgsDrm");
     if (el) {
-      el.querySelector(".detail-info-value").textContent = "Error";
-      el.querySelector(".detail-info-value").style.color = "#f85149";
+      el.querySelector(".detail-info-value").textContent = "Sin datos";
+      el.querySelector(".detail-info-value").style.color = "#484f58";
     }
   }
 }
