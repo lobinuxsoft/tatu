@@ -6,6 +6,11 @@ on:
       tag_name:
         required: true
         type: string
+    secrets:
+      # minisign secret key (the whole minisign.key file, created with
+      # `minisign -G -W`). The app only installs updates signed by it (#384).
+      MINISIGN_SECRET_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       tag_name:
@@ -460,6 +465,31 @@ jobs:
           cp artifacts/appimage/Tatu.AppImage release/
           chmod +x release/*.AppImage
 
+      # #384: the in-app updater refuses anything that isn't signed by the
+      # key whose public half is crates/tatu-updater/minisign.pub. The
+      # trusted comment ties each signature to this tag and file name, so
+      # an older release's asset can't be passed off as a newer one.
+      - name: Sign release assets
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          if [ -z "$MINISIGN_SECRET_KEY" ]; then
+            echo "::warning::MINISIGN_SECRET_KEY is not set: this release won't be installable from the app's update button."
+            exit 0
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          key="$RUNNER_TEMP/minisign.key"
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
+          chmod 600 "$key"
+          cd release
+          for f in Tatu.AppImage tatu-tracker-linux-amd64.tar.gz tatu-tracker-windows-amd64.zip; do
+            minisign -S -s "$key" -m "$f" -x "$f.minisig" -t "tatu $TAG $f" < /dev/null
+          done
+          rm -f "$key"
+
+      - name: Write checksums
+        run: |
           # Checksums
           cd release
           sha256sum * > checksums-sha256.txt
@@ -479,5 +509,6 @@ jobs:
             | `Tatu.AppImage` | Linux AppImage (auto-install support) |
             | `tatu-tracker-windows-amd64.zip` | Windows binary (tracker only — cheats are Linux-only for now) |
             | `checksums-sha256.txt` | SHA-256 checksums |
+            | `*.minisig` | minisign signatures checked by the app's updater |
           files: release/*
           generate_release_notes: false

@@ -23,4 +23,5 @@ pub mod non_steam_cmd;
 pub mod pc_cmd;
 pub mod state_cmd;
 pub mod sync_cmd;
+pub mod update_cmd;
 pub mod window_cmd;

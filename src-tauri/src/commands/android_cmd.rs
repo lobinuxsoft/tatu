@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tatu_android::{Adb, Device};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::SharedState;
 use crate::android;
@@ -144,6 +144,7 @@ pub async fn android_send_game(
 
     let cancel = Arc::new(AtomicBool::new(false));
     *cancel_state.0.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
+    let _busy = app.state::<crate::busy::LongTasks>().begin();
 
     tokio::task::spawn_blocking(move || {
         let adb = Adb::locate(&adb_path)?;

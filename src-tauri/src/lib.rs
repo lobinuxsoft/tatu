@@ -2,6 +2,7 @@ mod achievements;
 mod android;
 mod android_perf;
 mod android_perf_insights;
+mod busy;
 mod cartridge;
 mod commands;
 mod disk;
@@ -170,6 +171,8 @@ macro_rules! tracker_handler {
             commands::android_perf_cmd::perf_insights,
             commands::android_perf_cmd::perf_update,
             commands::android_perf_cmd::perf_delete,
+            commands::update_cmd::update_check,
+            commands::update_cmd::update_install,
             $($extra),*
         ]
     };
@@ -189,7 +192,9 @@ pub fn run() {
         .manage(std::sync::Arc::new(commands::pc_cmd::Downloads::default()))
         .manage(commands::pc_cmd::PcBusy::default())
         .manage(commands::android_perf_cmd::PerfTarget::default())
-        .manage(commands::android_perf_cmd::PerfRecorder::default());
+        .manage(commands::android_perf_cmd::PerfRecorder::default())
+        .manage(commands::update_cmd::UpdateBusy::default())
+        .manage(busy::LongTasks::default());
 
     #[cfg(unix)]
     let builder = {
@@ -265,6 +270,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // Whatever a previous self-update left parked (the old .exe on
+            // Windows can only go once it stopped running).
+            tatu_updater::cleanup_leftovers(&tatu_updater::InstallKind::current());
+
             // The window is declared with `"create": false` in tauri.conf.json so
             // it can be built here with a navigation guard attached. Without it a
             // single external link strands the user: the webview navigates away

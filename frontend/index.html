@@ -16,6 +16,20 @@
     <p class="subtitle" id="subtitle">Cargando...</p>
   </header>
 
+  <div class="update-banner" id="updateBanner" role="status" hidden>
+    <span class="update-text" id="updateText"></span>
+    <div class="update-actions">
+      <button class="sync-btn update-primary" id="updateInstallBtn" title="Descarga la versión nueva, verifica su suma SHA-256 y reinicia Tatu con ella.">Actualizar</button>
+      <button class="sync-btn" id="updateNotesBtn" title="Abre la página de la release en el navegador.">Ver novedades</button>
+      <button class="sync-btn" id="updateDismissBtn">Ahora no</button>
+    </div>
+    <div class="progress-wrap" id="updateProgressWrap" hidden>
+      <div class="progress-bar" id="updateProgressBar"></div>
+      <div class="progress-text" id="updateProgressText"></div>
+    </div>
+    <div class="update-error" id="updateError"></div>
+  </div>
+
   <div class="tabs">
     <div class="tab active" data-tab="steam">Steam <span class="tab-count" id="tabSteamCount"></span></div>
     <div class="tab" data-tab="nonsteam">Non-Steam <span class="tab-count" id="tabNonsteamCount"></span></div>
@@ -362,6 +376,22 @@
           <option value="playnite">Playnite — azul profundo + dorado</option>
         </select>
         <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">El tema se guarda localmente y se aplica al abrir la app.</p>
+      </div>
+
+      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Actualizaciones</h2>
+      <div style="margin-bottom:1.5rem;">
+        <div style="display:flex; gap:0.5rem; align-items:center;">
+          <button class="sync-btn" id="updateCheckBtn">Buscar actualizaciones</button>
+          <span id="updateCheckMsg" style="font-size:0.8rem; color:var(--fg-dim);"></span>
+        </div>
+        <label style="display:flex; gap:0.4rem; align-items:center; font-size:0.8rem; margin-top:0.6rem;">
+          <input type="checkbox" id="updateAutoCheck"> Buscar actualizaciones al abrir Tatu
+        </label>
+        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">
+          Al abrirse, Tatu mira cada unas horas si hay una release nueva en GitHub y te avisa arriba. Solo se instala
+          cuando tocás Actualizar: baja el mismo archivo con el que la instalaste (AppImage, tar.gz o zip), verifica su
+          firma y su suma SHA-256, lo reemplaza donde está y guarda la versión anterior hasta que la nueva arranca.
+        </p>
       </div>
 
       <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Configuración de Steam</h2>

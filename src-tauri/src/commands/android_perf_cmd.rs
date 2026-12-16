@@ -28,7 +28,7 @@ pub struct PerfTarget(pub Mutex<Option<PerfGame>>);
 pub struct PerfRecorder(pub Mutex<Option<Arc<AtomicBool>>>);
 
 impl PerfRecorder {
-    fn is_recording(&self) -> bool {
+    pub(crate) fn is_recording(&self) -> bool {
         self.0.lock().is_ok_and(|g| g.is_some())
     }
 
