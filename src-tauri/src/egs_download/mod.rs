@@ -31,6 +31,8 @@ use sha1::{Digest, Sha1};
 
 use crate::egs_account::{USER_AGENT, agent};
 
+mod json_manifest;
+
 const LAUNCHER_HOST: &str = "launcher-public-service-prod06.ol.epicgames.com";
 
 const MANIFEST_MAGIC: u32 = 0x44BEC00C;
@@ -224,7 +226,14 @@ impl Manifest {
 /// possibly zlib-compressed) into a `Manifest`. Verifies the decompressed
 /// body's SHA1 against the header's own hash before trusting any of it —
 /// the same integrity check `legendary` and the official launcher both do.
+///
+/// Some games are still served the older JSON manifest instead (seen live
+/// on ABZU: "not an EGS manifest (magic 0x614d227b)", which is `{"Ma`);
+/// those go to `json_manifest` and come back as the same model.
 pub fn parse_manifest(raw: &[u8]) -> Result<Manifest, String> {
+    if json_manifest::looks_like_json(raw) {
+        return json_manifest::parse_json_manifest(raw);
+    }
     let mut header_reader = ByteReader::new(raw);
     let magic = header_reader.u32()?;
     if magic != MANIFEST_MAGIC {
