@@ -181,6 +181,16 @@ macro_rules! tracker_handler {
     };
 }
 
+/// The app's icon at the sizes the desktop's icon theme gets, written there
+/// on start (see `tatu_updater::desktop`).
+#[cfg(target_os = "linux")]
+const APP_ICONS: &[(u32, &[u8])] = &[
+    (32, include_bytes!("../icons/32x32.png")),
+    (128, include_bytes!("../icons/128x128.png")),
+    (256, include_bytes!("../icons/256x256.png")),
+    (512, include_bytes!("../icons/512x512.png")),
+];
+
 pub fn run() {
     let app_state = AppState::load();
 
@@ -277,12 +287,19 @@ pub fn run() {
             // Windows can only go once it stopped running).
             let install = tatu_updater::InstallKind::current();
             tatu_updater::cleanup_leftovers(&install);
-            // Menu entries written before the window carried the app id get
-            // `StartupWMClass` too, so the desktop keeps showing Tatu's icon
-            // (only entries that start this very AppImage are touched).
+            // The menu entries that start this very AppImage get the window's
+            // class and the app's icon, and the icon itself goes into the
+            // user's icon theme (refreshed when an update brings a new one),
+            // so the title bar and task bar show Tatu and not an empty icon.
             #[cfg(target_os = "linux")]
-            for entry in tatu_updater::desktop::repair_menu_entries(&install) {
-                eprintln!("[desktop] menu entry updated: {}", entry.display());
+            {
+                let repaired = tatu_updater::desktop::repair_menu_entries(&install, APP_ICONS);
+                for entry in repaired.entries {
+                    eprintln!("[desktop] menu entry updated: {}", entry.display());
+                }
+                for icon in repaired.icons {
+                    eprintln!("[desktop] icon installed: {}", icon.display());
+                }
             }
 
             // The window is declared with `"create": false` in tauri.conf.json so

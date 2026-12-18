@@ -12,7 +12,18 @@
 <body>
 <div class="container">
   <header>
-    <h1>Tatu</h1>
+    <h1 class="brand">
+      <svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 366 100" role="img" aria-label="Tatu">
+      <defs><clipPath id="tatuLogoClip"><path clip-rule="evenodd" d="M6,0L78,0L84,6L84,17.6L55,17.6L55,94L49,100L35,100L29,94L29,17.6L0,17.6L0,6ZM118,0L154,0L178,92L178,100L153,100L147,61.8L125,61.8L119,100L94,100L94,92ZM123,29.4L128,38.2L144,38.2L149,29.4L144,20.6L128,20.6ZM194,0L266,0L272,6L272,17.6L243,17.6L243,94L237,100L223,100L217,94L217,17.6L188,17.6L188,6ZM282,0L308,0L308,70.4L317,79.4L331,79.4L340,70.4L340,0L366,0L366,78L344,100L304,100L282,78Z"/></clipPath></defs>
+      <g clip-path="url(#tatuLogoClip)">
+      <rect x="0" y="0.00" width="366" height="17.60" style="fill: var(--logo-1)"/>
+      <rect x="0" y="20.60" width="366" height="17.60" style="fill: var(--logo-2)"/>
+      <rect x="0" y="41.20" width="366" height="17.60" style="fill: var(--logo-3)"/>
+      <rect x="0" y="61.80" width="366" height="17.60" style="fill: var(--logo-4)"/>
+      <rect x="0" y="82.40" width="366" height="17.60" style="fill: var(--logo-5)"/>
+      </g>
+      </svg>
+    </h1>
     <p class="subtitle" id="subtitle">Cargando...</p>
   </header>
 
@@ -370,6 +381,7 @@
       <div style="margin-bottom:1.5rem;">
         <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Tema visual</label>
         <select id="themeSelect" class="theme-select">
+          <option value="coraza">Coraza — colores del tatú (por defecto)</option>
           <option value="cyberpunk">Cyberpunk — magenta + cyan neon</option>
           <option value="steamdeck">Steam Deck — verde ácido + negros</option>
           <option value="heroic">Heroic — violeta suave (dark moderno)</option>
