@@ -1,11 +1,88 @@
 /* -------------------------------------------------------------------------
    Design tokens per theme.
-   Default = cyberpunk (used by :root so the app works even before the
+   Default = coraza (used by :root so the app works even before the
    theme-switcher JS runs). A theme is applied by setting
    document.documentElement.dataset.theme.
+   --logo-1..5 paint the five bands of the TATU logotype, top to bottom.
    ------------------------------------------------------------------------- */
 
+/* Coraza: taken from the armadillo icon. Dark maroon grounds, the head's
+   yellow as accent, the shell's oranges and reds for state. Every text token
+   clears WCAG AA (4.5:1) on --bg, --bg-panel and --bg-2. */
 :root,
+[data-theme="coraza"] {
+  --bg: #1a0e0f;
+  --bg-panel: #231315;
+  --bg-2: #2d181a;
+  --bg-3: #3c1e21;
+  --bg-hover: #54181a;
+  --border: #4a1e20;
+  --border-subtle: #331719;
+  --border-muted: #6e1e23;
+  --fg: #fdf3e4;
+  --fg-strong: #f4e3cc;
+  --fg-dim: #dcb894;
+  --fg-muted: #b08b72;
+  --fg-ghost: #8f6e5d;
+  --accent: #fbcc34;
+  --accent-strong: #f8a41a;
+  --accent-bright: #ffdb66;
+  --accent-bg: rgba(251, 204, 52, 0.12);
+  --success: #b5c75e;
+  --success-strong: #9fb24a;
+  --success-border: #8c9c3e;
+  --success-bg: rgba(181, 199, 94, 0.14);
+  --success-bg-soft: rgba(181, 199, 94, 0.07);
+  --success-alt: #cbd98a;
+  --success-alt-bg: rgba(203, 217, 138, 0.08);
+  --warning: #ef8b18;
+  --warning-border: #d66e1e;
+  --warning-bg: rgba(239, 139, 24, 0.13);
+  --warning-bg-soft: rgba(239, 139, 24, 0.07);
+  --warning-bg-foil: rgba(239, 139, 24, 0.04);
+  --danger: #f06a50;
+  --danger-border: #c14430;
+  --danger-bg: rgba(240, 106, 80, 0.13);
+  --danger-bg-strong: rgba(240, 106, 80, 0.2);
+  --info: #f2a06e;
+  --info-border: #d0583e;
+  --info-bg: rgba(242, 160, 110, 0.12);
+  --info-alt: #f5b98f;
+  --info-alt-bg: rgba(242, 160, 110, 0.07);
+  --purple: #e07a8f;
+  --purple-strong: #ac3846;
+  --purple-bg: #812441;
+  --mc-green: #b5c75e;
+  --mc-yellow: #fbcc34;
+  --mc-red: #f06a50;
+  --overlay-light: rgba(26, 14, 15, 0.6);
+  --overlay: rgba(26, 14, 15, 0.7);
+  --overlay-modal: rgba(26, 14, 15, 0.8);
+  --overlay-close-hover: rgba(26, 14, 15, 0.9);
+  --overlay-text-shadow: rgba(0, 0, 0, 0.85);
+  --loading-overlay: rgba(26, 14, 15, 0.92);
+  --detail-gradient-end: rgba(35, 19, 21, 0.95);
+  --done-row-bg: rgba(181, 199, 94, 0.07);
+  --glow-accent: 0 0 12px rgba(251, 204, 52, 0.35);
+  --glow-info: 0 0 12px rgba(242, 160, 110, 0.35);
+  --glow-success: 0 0 10px rgba(181, 199, 94, 0.3);
+  --glow-subtle: 0 0 6px rgba(239, 139, 24, 0.3);
+  --bg-gradient: radial-gradient(ellipse at top, rgba(251, 204, 52, 0.08), transparent 60%),
+                 radial-gradient(ellipse at bottom, rgba(193, 68, 48, 0.06), transparent 60%);
+  --font-body: 'Saira', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Chakra Petch', 'Saira', system-ui, sans-serif;
+  --display-transform: uppercase;
+  --display-tracking: 0.06em;
+  --body-tracking: 0.01em;
+  --display-weight: 700;
+  --heading-gradient: linear-gradient(135deg, #fbcc34, #ef8b18 55%, #d0583e);
+  --logo-1: #fbcc34;
+  --logo-2: #f8a41a;
+  --logo-3: #ef8b18;
+  --logo-4: #d66e1e;
+  --logo-5: #c14430;
+}
+
 [data-theme="cyberpunk"] {
   /* Backgrounds */
   --bg: #0a0015;
@@ -80,6 +157,11 @@
   --body-tracking: 0.02em;
   --display-weight: 900;
   --heading-gradient: linear-gradient(135deg, var(--accent), var(--info));
+  --logo-1: #ff00ff;
+  --logo-2: #d94dff;
+  --logo-3: #b26bff;
+  --logo-4: #6fb8ff;
+  --logo-5: #00ffff;
 }
 
 [data-theme="steamdeck"] {
@@ -147,6 +229,11 @@
   --body-tracking: 0;
   --display-weight: 800;
   --heading-gradient: linear-gradient(135deg, var(--accent), var(--info));
+  --logo-1: #7fffae;
+  --logo-2: #39ff88;
+  --logo-3: #1fe070;
+  --logo-4: #22b8c8;
+  --logo-5: #1a9fff;
 }
 
 [data-theme="heroic"] {
@@ -214,6 +301,11 @@
   --body-tracking: -0.01em;
   --display-weight: 700;
   --heading-gradient: linear-gradient(135deg, var(--accent), var(--info));
+  --logo-1: #c4b5fd;
+  --logo-2: #a78bfa;
+  --logo-3: #8b5cf6;
+  --logo-4: #56d4ba;
+  --logo-5: #39c0a9;
 }
 
 [data-theme="playnite"] {
@@ -281,6 +373,11 @@
   --body-tracking: -0.01em;
   --display-weight: 700;
   --heading-gradient: linear-gradient(135deg, var(--accent), var(--info));
+  --logo-1: #79b8ff;
+  --logo-2: #58a6ff;
+  --logo-3: #4d8fd6;
+  --logo-4: #b9962a;
+  --logo-5: #d4a017;
 }
 
 /* ---------- Shared invariants ---------- */
@@ -312,6 +409,8 @@ body {
 header { text-align: center; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); position: relative; }
 header::after { content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), var(--info), transparent); box-shadow: var(--glow-subtle); }
 h1 { font-family: var(--font-display); font-size: 1.8rem; font-weight: var(--display-weight); letter-spacing: var(--display-tracking); text-transform: var(--display-transform); background: var(--heading-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 0.3rem; }
+h1.brand { background: none; color: inherit; margin: 0 auto 0.4rem; line-height: 0; }
+h1.brand svg { display: block; height: 2.75rem; width: auto; margin: 0 auto; }
 h2 { font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); text-transform: var(--display-transform); }
 label { font-family: var(--font-display); font-weight: 600; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); }
 .subtitle { color: var(--fg-dim); font-size: 0.85rem; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); font-weight: 500; }

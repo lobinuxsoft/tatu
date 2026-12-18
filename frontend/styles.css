@@ -1,5 +1,6 @@
 /* Aggregated stylesheet. Every section lives under styles/; the cascade
    follows the import order, from most generic to most specific. */
+@import url("styles/fonts.css");
 @import url("styles/base.css");
 @import url("styles/tabs.css");
 @import url("styles/sync.css");
