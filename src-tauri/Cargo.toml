@@ -79,6 +79,15 @@ zip = "8"
 # same service the desktop's own Settings > Storage UI uses.
 udisks2 = "0.3"
 
+# Reusing the Steam Linux Runtime the user's own Steam client already
+# installed (#308): the cartridge expects the same `.tar.xz` Valve publishes,
+# so the installed folder gets packed back into one. Linux only, because
+# Steam only installs that runtime on Linux. "static" builds liblzma from its
+# bundled sources (no system .so needed at runtime), "parallel" gives the
+# multithreaded encoder so packing doesn't take longer than the download.
+[target.'cfg(target_os = "linux")'.dependencies]
+liblzma = { version = "0.4", features = ["static", "parallel"] }
+
 # Steam is relocatable on Windows, so the install dir comes from
 # HKCU\Software\Valve\Steam\SteamPath rather than a guessed Program Files.
 [target.'cfg(windows)'.dependencies]
