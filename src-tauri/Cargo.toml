@@ -67,12 +67,6 @@ tatu-updater = { path = "../crates/tatu-updater" }
 # The cheat runtime is the Linux ptrace backend (nix, /proc, ELF symbols).
 # Windows gets the tracker only until tatu-win lands (#181); gating the deps
 # here is what makes `cargo build` on windows-latest even reach the linker.
-# Names the process before GTK starts (main.rs) so the window's Wayland app
-# id / X11 WM_CLASS matches the menu entry and the desktop shows Tatu's icon,
-# also for the copy the updater relaunches. Same version tauri's gtk uses.
-[target.'cfg(target_os = "linux")'.dependencies]
-glib = "0.22"
-
 [target.'cfg(unix)'.dependencies]
 cheat-runtime = { path = "../crates/cheat-runtime" }
 ce-launcher = { path = "../crates/ce-launcher" }
@@ -93,6 +87,10 @@ udisks2 = "0.3"
 # multithreaded encoder so packing doesn't take longer than the download.
 [target.'cfg(target_os = "linux")'.dependencies]
 liblzma = { version = "0.4", features = ["static", "parallel"] }
+# Names the process before GTK starts (main.rs) so the window's Wayland app
+# id / X11 WM_CLASS matches the menu entry and the desktop shows Tatu's icon,
+# also for the copy the updater relaunches. Same version tauri's gtk uses.
+glib = "0.22"
 
 # Steam is relocatable on Windows, so the install dir comes from
 # HKCU\Software\Valve\Steam\SteamPath rather than a guessed Program Files.
