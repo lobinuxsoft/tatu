@@ -287,6 +287,7 @@ Type=Application
 Categories=Game;Utility;
 Keywords=steam;games;progress;achievements;trading cards;
 Terminal=false
+StartupWMClass=$DESKTOP_ID
 DESKTOP
     echo "  Desktop entry created"
     echo ""

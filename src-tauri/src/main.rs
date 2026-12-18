@@ -17,5 +17,15 @@ fn main() {
         std::env::set_var("LIBVA_DRIVER_NAME", "tatu-disable-vaapi");
     }
 
+    // Name the process after the app's identifier before GTK starts: GTK
+    // uses it as the window's Wayland app id and X11 WM_CLASS, which is what
+    // KDE/GNOME match against `com.lobinux.tatu-tracker.desktop` to show
+    // Tatu's icon. Left to GTK it was the binary's name, `tatu-tracker`,
+    // which matches no menu entry: a copy opened from the menu could still
+    // be paired through the launch, but the copy the updater relaunches got
+    // the desktop's generic icon.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some(tatu_updater::desktop::APP_ID));
+
     tatu_tracker::run();
 }
