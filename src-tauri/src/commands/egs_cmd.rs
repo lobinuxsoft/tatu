@@ -158,6 +158,22 @@ pub fn get_egs_game_context(
     Ok(s.egs_library.iter().find(|g| g.id == app_id).cloned())
 }
 
+/// Description, screenshots and trailer aren't cached in `egs_library`
+/// (#347) — fetched live, only when the detail window actually opens on
+/// this game, same as `fetch_gog_extra_details`.
+#[tauri::command]
+pub async fn fetch_egs_extra_details(
+    app_id: u64,
+    state: State<'_, SharedState>,
+) -> Result<egs_account::EgsExtraDetails, String> {
+    let game = game_from_state(app_id, &state)?;
+    tokio::task::spawn_blocking(move || {
+        egs_account::fetch_extra_details(&game.namespace, &game.title)
+    })
+    .await
+    .map_err(|e| format!("Task error: {e}"))
+}
+
 fn game_from_state(app_id: u64, state: &State<'_, SharedState>) -> Result<EgsOwnedGame, String> {
     let s = state.lock().map_err(|e| e.to_string())?;
     s.egs_library

@@ -81,6 +81,7 @@ macro_rules! tracker_handler {
             commands::egs_cmd::egs_disconnect,
             commands::egs_cmd::fetch_egs_library,
             commands::egs_cmd::get_egs_game_context,
+            commands::egs_cmd::fetch_egs_extra_details,
             commands::egs_cmd::egs_get_download_size,
             commands::egs_cmd::egs_download_game,
             commands::egs_cmd::egs_cancel_download,

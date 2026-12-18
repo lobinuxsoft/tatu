@@ -20,6 +20,9 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+mod store_extras;
+pub use store_extras::{EgsExtraDetails, fetch_extra_details};
+
 const CLIENT_ID: &str = "34a02cf8f4414e29b15921876da36f9a";
 const CLIENT_SECRET: &str = "daafbccc737745039dffe53d94fc76cf";
 pub(crate) const USER_AGENT: &str =
