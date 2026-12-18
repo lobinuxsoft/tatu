@@ -28,6 +28,12 @@ const RUNTIME_VARIANT: &str = "steamrt4";
 /// Archive name follows `SteamLinuxRuntime_<N>.tar.xz` for a numeric
 /// codename (steamrt4 → "4") — see umu_runtime.py's own `_install_umu`.
 const RUNTIME_ARCHIVE: &str = "SteamLinuxRuntime_4.tar.xz";
+/// Steam's own appid for `RUNTIME_VARIANT` (the same 4183110 the pinned
+/// Proton's `require_tool_appid` names). A Steam client that already ran
+/// anything through a recent Proton has it installed under this appid, so
+/// `ensure_cached` packs that copy instead of downloading it again (#308).
+#[cfg(target_os = "linux")]
+const RUNTIME_APPID: &str = "4183110";
 
 const RUNTIME_SUBDIR: &str = "runtime/linux";
 
@@ -138,11 +144,150 @@ fn ensure_cached() -> Result<PathBuf, String> {
             proton_filename(),
         )?;
     }
-    if !cache.join(RUNTIME_ARCHIVE).is_file() {
+    if !cache.join(RUNTIME_ARCHIVE).is_file() && !reuse_installed_runtime(&cache) {
         download_runtime(&agent, &cache)?;
     }
 
     Ok(cache)
+}
+
+/// Packs the Steam Linux Runtime the user's own Steam client already
+/// installed into the cache, as the same `RUNTIME_ARCHIVE` the cartridge
+/// expects (#308) — so a machine with Steam doesn't have to fetch it from
+/// Valve again. `false` means "nothing reusable here", and the caller falls
+/// back to the download: no installed copy, Steam still updating it, or the
+/// packing itself failed (the partial archive is removed first).
+#[cfg(target_os = "linux")]
+fn reuse_installed_runtime(cache: &Path) -> bool {
+    let Some(installed) = find_installed_runtime(&crate::steam::library_paths()) else {
+        return false;
+    };
+    match pack_runtime_dir(&installed, &cache.join(RUNTIME_ARCHIVE)) {
+        Ok(()) => {
+            eprintln!(
+                "[runtime] reused the Steam Linux Runtime installed at {}",
+                installed.display()
+            );
+            true
+        }
+        Err(e) => {
+            eprintln!("[runtime] could not reuse {}: {e}", installed.display());
+            false
+        }
+    }
+}
+
+/// Steam only installs the Steam Linux Runtime on Linux, so on any other OS
+/// there's never an installed copy to reuse.
+#[cfg(not(target_os = "linux"))]
+fn reuse_installed_runtime(_cache: &Path) -> bool {
+    false
+}
+
+/// The runtime's install folder in whichever Steam library holds
+/// `appmanifest_<RUNTIME_APPID>.acf`, but only when Steam itself considers
+/// it complete (`StateFlags == 4`, the same "done" check #195 polls for):
+/// a half-downloaded or mid-update runtime would pack a broken archive. The
+/// two entry files every container runtime ships are checked too, so a
+/// manifest left behind after the folder was deleted doesn't count.
+#[cfg(target_os = "linux")]
+fn find_installed_runtime(libraries: &[PathBuf]) -> Option<PathBuf> {
+    use super::install::acf_field;
+
+    libraries.iter().find_map(|lib| {
+        let steamapps = lib.join("steamapps");
+        let acf =
+            fs::read_to_string(steamapps.join(format!("appmanifest_{RUNTIME_APPID}.acf"))).ok()?;
+        if acf_field(&acf, "StateFlags").as_deref() != Some("4") {
+            return None;
+        }
+        let dir = steamapps
+            .join("common")
+            .join(acf_field(&acf, "installdir")?);
+        (dir.join("_v2-entry-point").is_file() && dir.join("toolmanifest.vdf").is_file())
+            .then_some(dir)
+    })
+}
+
+/// Builds `dest` (a `.tar.xz`) out of an installed runtime folder, laid out
+/// exactly like Valve's own archive: everything under one top-level
+/// `SteamLinuxRuntime_4/` folder, which the launcher strips on extraction
+/// (`main.gd::_extract_tar`, `--strip-components=1`).
+///
+/// - Symlinks are stored as symlinks, never followed: the runtime's `files/`
+///   tree is full of them and following them would both bloat the archive
+///   and break the container.
+/// - `var/` is left out: it isn't part of what Steam downloads, only
+///   pressure-vessel's local scratch space (temp dirs, deployed copies) on
+///   this one machine, and a fresh extraction recreates it on its own.
+/// - Written to a `.part` file and renamed at the end, the same way
+///   `download_to_file` does, so a failed pack never leaves a truncated
+///   archive in the cache that `ensure_cached` would then trust.
+#[cfg(target_os = "linux")]
+fn pack_runtime_dir(src: &Path, dest: &Path) -> Result<(), String> {
+    let tmp = dest.with_extension("part");
+    let result = write_runtime_archive(src, &tmp)
+        .and_then(|()| fs::rename(&tmp, dest).map_err(|e| e.to_string()));
+    if result.is_err() {
+        fs::remove_file(&tmp).ok();
+    }
+    result
+}
+
+#[cfg(target_os = "linux")]
+fn write_runtime_archive(src: &Path, out: &Path) -> Result<(), String> {
+    use liblzma::stream::{Check, MtStreamBuilder};
+    use liblzma::write::XzEncoder;
+
+    let top = RUNTIME_ARCHIVE
+        .strip_suffix(".tar.xz")
+        .unwrap_or(RUNTIME_ARCHIVE);
+
+    // Preset 3 on every core (capped at 8 to keep the encoder's memory use
+    // reasonable): packing is a one-time cost per Tatu install, like the
+    // download it replaces, so it shouldn't take noticeably longer than that.
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8)) as u32;
+    let stream = MtStreamBuilder::new()
+        .preset(3)
+        .threads(threads)
+        .check(Check::Crc64)
+        .encoder()
+        .map_err(|e| format!("Cannot start the xz encoder: {e}"))?;
+    let file = File::create(out).map_err(|e| format!("Cannot create {}: {e}", out.display()))?;
+    let mut archive = tar::Builder::new(XzEncoder::new_stream(BufWriter::new(file), stream));
+    archive.follow_symlinks(false);
+
+    let pack_err = |e: io::Error| format!("Cannot pack the installed runtime: {e}");
+    archive.append_dir(top, src).map_err(pack_err)?;
+    let mut entries: Vec<_> = fs::read_dir(src)
+        .map_err(pack_err)?
+        .collect::<Result<_, _>>()
+        .map_err(pack_err)?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name();
+        if name == "var" {
+            continue;
+        }
+        let path = entry.path();
+        let in_archive = Path::new(top).join(&name);
+        if entry.file_type().map_err(pack_err)?.is_dir() {
+            archive
+                .append_dir_all(&in_archive, &path)
+                .map_err(pack_err)?;
+        } else {
+            archive
+                .append_path_with_name(&path, &in_archive)
+                .map_err(pack_err)?;
+        }
+    }
+
+    let mut writer = archive
+        .into_inner()
+        .map_err(pack_err)?
+        .finish()
+        .map_err(pack_err)?;
+    io::Write::flush(&mut writer).map_err(pack_err)
 }
 
 /// The umu-run zipapp tarball has no companion checksum file published —
@@ -337,6 +482,117 @@ mod tests {
         write_manifest(dest.path(), PROTON_VERSION, RUNTIME_VARIANT);
         fs::remove_file(dest.path().join(RUNTIME_ARCHIVE)).unwrap();
         assert!(!is_current(dest.path()));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod installed_runtime_tests {
+    use super::*;
+
+    /// A Steam library holding the runtime the way Steam lays it out:
+    /// `steamapps/appmanifest_<appid>.acf` plus the install folder under
+    /// `steamapps/common/`.
+    fn fake_library(root: &Path, state_flags: &str) -> PathBuf {
+        let steamapps = root.join("steamapps");
+        let dir = steamapps.join("common").join("SteamLinuxRuntime_4");
+        fs::create_dir_all(dir.join("steamrt4/files/lib")).unwrap();
+        fs::create_dir_all(dir.join("var/tmp-123")).unwrap();
+        fs::write(dir.join("_v2-entry-point"), b"#!/bin/sh\n").unwrap();
+        fs::write(dir.join("toolmanifest.vdf"), b"\"manifest\" {}").unwrap();
+        fs::write(dir.join("steamrt4/files/lib/libfoo.so.1"), b"elf").unwrap();
+        fs::write(dir.join("var/tmp-123/junk"), b"scratch").unwrap();
+        std::os::unix::fs::symlink("libfoo.so.1", dir.join("steamrt4/files/lib/libfoo.so"))
+            .unwrap();
+        fs::write(
+            steamapps.join(format!("appmanifest_{RUNTIME_APPID}.acf")),
+            format!(
+                r#""AppState" {{ "appid" "{RUNTIME_APPID}" "installdir" "SteamLinuxRuntime_4" "StateFlags" "{state_flags}" }}"#
+            ),
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn finds_a_fully_installed_runtime_in_any_library() {
+        let empty = tempfile::tempdir().unwrap();
+        let lib = tempfile::tempdir().unwrap();
+        let dir = fake_library(lib.path(), "4");
+        let libraries = [empty.path().to_path_buf(), lib.path().to_path_buf()];
+        assert_eq!(find_installed_runtime(&libraries), Some(dir));
+    }
+
+    #[test]
+    fn ignores_a_runtime_steam_is_still_updating() {
+        let lib = tempfile::tempdir().unwrap();
+        fake_library(lib.path(), "1026");
+        assert_eq!(find_installed_runtime(&[lib.path().to_path_buf()]), None);
+    }
+
+    #[test]
+    fn ignores_a_manifest_whose_folder_is_gone() {
+        let lib = tempfile::tempdir().unwrap();
+        let dir = fake_library(lib.path(), "4");
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(find_installed_runtime(&[lib.path().to_path_buf()]), None);
+    }
+
+    #[test]
+    fn packs_the_installed_folder_like_valves_own_archive() {
+        let lib = tempfile::tempdir().unwrap();
+        let dir = fake_library(lib.path(), "4");
+        let cache = tempfile::tempdir().unwrap();
+        let dest = cache.path().join(RUNTIME_ARCHIVE);
+
+        pack_runtime_dir(&dir, &dest).unwrap();
+        assert!(!dest.with_extension("part").exists());
+
+        let file = File::open(&dest).unwrap();
+        let mut archive = tar::Archive::new(liblzma::read::XzDecoder::new(file));
+        let mut paths = Vec::new();
+        for entry in archive.entries().unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path().unwrap().to_string_lossy().into_owned();
+            if path.ends_with("libfoo.so") {
+                assert!(entry.header().entry_type().is_symlink());
+                assert_eq!(
+                    entry.link_name().unwrap().unwrap(),
+                    Path::new("libfoo.so.1")
+                );
+            }
+            paths.push(path);
+        }
+
+        assert!(
+            paths.iter().all(|p| p.starts_with("SteamLinuxRuntime_4")),
+            "{paths:?}"
+        );
+        for expected in [
+            "SteamLinuxRuntime_4/_v2-entry-point",
+            "SteamLinuxRuntime_4/toolmanifest.vdf",
+            "SteamLinuxRuntime_4/steamrt4/files/lib/libfoo.so.1",
+            "SteamLinuxRuntime_4/steamrt4/files/lib/libfoo.so",
+        ] {
+            assert!(
+                paths.iter().any(|p| p == expected),
+                "{expected} missing: {paths:?}"
+            );
+        }
+        assert!(
+            !paths.iter().any(|p| p.contains("/var")),
+            "var/ must not be packed: {paths:?}"
+        );
+    }
+
+    #[test]
+    fn a_failed_pack_leaves_nothing_in_the_cache() {
+        let cache = tempfile::tempdir().unwrap();
+        let dest = cache.path().join(RUNTIME_ARCHIVE);
+        let missing = cache.path().join("no-such-runtime");
+
+        assert!(pack_runtime_dir(&missing, &dest).is_err());
+        assert!(!dest.exists());
+        assert!(!dest.with_extension("part").exists());
     }
 }
 

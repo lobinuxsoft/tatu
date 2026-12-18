@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::custom_art::{is_local_art, local_ext, read_local_image};
 use crate::shortcuts::ArtworkSelection;
 
 const BASE_URL: &str = "https://www.steamgriddb.com/api/v2";
@@ -323,8 +324,7 @@ fn write_launcher_card(
         url = replacement;
         bytes = fetch_bytes(agent, &url)?;
     }
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    fs::write(dir.join(format!("card.{}", url_ext(&url))), bytes).map_err(|e| e.to_string())
+    write_slot_file(dir, "card", &url_ext(&url), &bytes)
 }
 
 /// Animated WebP always carries an `ANIM` chunk right after the mandatory
@@ -365,14 +365,26 @@ fn resolve_static_grid(api_key: &str, selection: &ArtworkSelection) -> Option<St
 /// just past the default.
 const MAX_ART_BYTES: u64 = 100 * 1024 * 1024;
 
-fn url_ext(url: &str) -> &str {
+/// File extension for a slot's saved copy. A local pick (#373) goes by its
+/// own (lower-cased) extension — `rsplit('.')` on a Windows path would
+/// happily hand back a backslash-laden tail.
+fn url_ext(url: &str) -> String {
+    if is_local_art(url) {
+        return local_ext(Path::new(url)).unwrap_or_else(|| "png".to_string());
+    }
     url.rsplit('.')
         .next()
         .filter(|e| e.len() <= 4 && !e.contains('/'))
         .unwrap_or("png")
+        .to_string()
 }
 
+/// A slot is either an SGDB URL or, since #373, a local image the user
+/// picked — the latter is just read from disk, same size cap.
 fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
+    if is_local_art(url) {
+        return read_local_image(Path::new(url)).map(|(bytes, _)| bytes);
+    }
     agent
         .get(url)
         .call()
@@ -386,6 +398,63 @@ fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
 
 fn download_one(agent: &ureq::Agent, dir: &Path, slot: &str, url: &str) -> Result<(), String> {
     let bytes = fetch_bytes(agent, url)?;
+    write_slot_file(dir, slot, &url_ext(url), &bytes)
+}
+
+/// Writes `dir/<stem>.<ext>`, first removing any `<stem>.*` with another
+/// extension — the launcher picks the first match in extension order, so a
+/// stale `card.png` would keep winning over a freshly picked `card.jpg`
+/// (more likely now that #373 lets a slot be any local PNG/JPG/WEBP).
+fn write_slot_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    fs::write(dir.join(format!("{slot}.{}", url_ext(url))), bytes).map_err(|e| e.to_string())
+    let prefix = format!("{stem}.");
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let stale = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(&prefix));
+            if stale {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+    fs::write(dir.join(format!("{stem}.{ext}")), bytes).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+
+    #[test]
+    fn local_pick_lands_on_the_cartridge() {
+        let tmp = tempfile::tempdir().unwrap();
+        let picked = tmp.path().join("Cover.PNG");
+        fs::write(&picked, PNG).unwrap();
+        let dir = tmp.path().join("assets").join("7");
+        fs::create_dir_all(&dir).unwrap();
+        // Leftovers from an earlier SGDB pick in another format.
+        fs::write(dir.join("grid.jpg"), b"old").unwrap();
+        fs::write(dir.join("card.webp"), b"old").unwrap();
+
+        let selection = ArtworkSelection {
+            grid_portrait: picked.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let errors = save_selected_artwork_sync(&dir, "", &selection);
+        assert!(errors.is_empty(), "{errors:?}");
+
+        assert_eq!(fs::read(dir.join("grid.png")).unwrap(), PNG);
+        assert_eq!(fs::read(dir.join("card.png")).unwrap(), PNG);
+        assert!(!dir.join("grid.jpg").exists());
+        assert!(!dir.join("card.webp").exists());
+    }
+
+    #[test]
+    fn url_ext_handles_local_paths() {
+        assert_eq!(url_ext("https://cdn2.steamgriddb.com/grid/a.webp"), "webp");
+        assert_eq!(url_ext("/home/me/Pictures/Cover.JPG"), "jpg");
+    }
 }
