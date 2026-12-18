@@ -273,7 +273,15 @@ pub fn run() {
         .setup(|app| {
             // Whatever a previous self-update left parked (the old .exe on
             // Windows can only go once it stopped running).
-            tatu_updater::cleanup_leftovers(&tatu_updater::InstallKind::current());
+            let install = tatu_updater::InstallKind::current();
+            tatu_updater::cleanup_leftovers(&install);
+            // Menu entries written before the window carried the app id get
+            // `StartupWMClass` too, so the desktop keeps showing Tatu's icon
+            // (only entries that start this very AppImage are touched).
+            #[cfg(target_os = "linux")]
+            for entry in tatu_updater::desktop::repair_menu_entries(&install) {
+                eprintln!("[desktop] menu entry updated: {}", entry.display());
+            }
 
             // The window is declared with `"create": false` in tauri.conf.json so
             // it can be built here with a navigation guard attached. Without it a
@@ -331,6 +339,18 @@ fn is_app_url(url: &tauri::Url) -> bool {
 #[cfg(test)]
 mod tests {
     use super::is_app_url;
+
+    /// The window's app id (set in main.rs) has to be Tauri's identifier,
+    /// which is also the menu entry's file name.
+    #[test]
+    fn window_app_id_is_the_bundle_identifier() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        assert_eq!(
+            conf["identifier"].as_str(),
+            Some(tatu_updater::desktop::APP_ID)
+        );
+    }
 
     fn url(s: &str) -> tauri::Url {
         s.parse().expect("test url")
