@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.22.0](https://github.com/lobinuxsoft/tatu/compare/v0.21.0...v0.22.0) (2026-12-18)
+
+
+### Features
+
+* **icon:** new armadillo app icon ([20eacb4](https://github.com/lobinuxsoft/tatu/commit/20eacb4c39295ad73164eacd8e0aad442a03c6c2))
+* **ui:** add the Coraza theme, the banded TATU logotype and embedded fonts ([c2bc377](https://github.com/lobinuxsoft/tatu/commit/c2bc37747da23df98b1b65cb93979a68aec12e91))
+* **ui:** add the Coraza theme, the banded TATU logotype and embedded fonts ([eebb406](https://github.com/lobinuxsoft/tatu/commit/eebb406ca6c8e3d7e8510fed26da45a88d00b3b7))
+
+
+### Bug Fixes
+
+* **linux:** install the app icon so KDE shows it, with a new armadillo icon ([7e192cf](https://github.com/lobinuxsoft/tatu/commit/7e192cfbfc8333a785a60db143b32d4f85a3884a))
+* **linux:** install the app icon so KDE stops showing an empty one ([f0f6bc9](https://github.com/lobinuxsoft/tatu/commit/f0f6bc9cba0c5fde9376ed753325771e739da086))
+
 ## [0.21.0](https://github.com/lobinuxsoft/tatu/compare/v0.20.3...v0.21.0) (2026-12-18)
 
 
