@@ -119,6 +119,8 @@ macro_rules! tracker_handler {
             commands::non_steam_cmd::pick_non_steam_folder,
             commands::artwork_cmd::get_artwork,
             commands::artwork_cmd::set_artwork,
+            commands::artwork_cmd::pick_artwork_image,
+            commands::artwork_cmd::artwork_local_preview,
             commands::artwork_cmd::steamgriddb_search,
             commands::artwork_cmd::steamgriddb_grids,
             commands::artwork_cmd::steamgriddb_heroes,
