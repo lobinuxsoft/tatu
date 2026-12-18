@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.21.0](https://github.com/lobinuxsoft/tatu/compare/v0.20.3...v0.21.0) (2026-12-18)
+
+
+### Features
+
+* **cartridge:** let the art picker use an image from the user's own disk ([4d7c53b](https://github.com/lobinuxsoft/tatu/commit/4d7c53bbff5bcb64a4c11292b2b3ecbdae4c90e2)), closes [#373](https://github.com/lobinuxsoft/tatu/issues/373)
+* **cartridge:** reuse an installed Steam Linux Runtime before downloading it ([fcc3756](https://github.com/lobinuxsoft/tatu/commit/fcc375664cdf72bc69efd0cc01a28bf9838851a3))
+* **cartridge:** reuse an installed Steam Linux Runtime before downloading it ([eb4d703](https://github.com/lobinuxsoft/tatu/commit/eb4d7032d0680d6d066c439c33345377268edc2f)), closes [#308](https://github.com/lobinuxsoft/tatu/issues/308)
+* **egs:** description, screenshots and trailer in the detail window ([826fd8a](https://github.com/lobinuxsoft/tatu/commit/826fd8af987b96957800d2ec6de1693a8634afc7))
+* **egs:** description, screenshots and trailer in the detail window ([acb7736](https://github.com/lobinuxsoft/tatu/commit/acb7736f56fecf4b39dfd61f838602d719a4ceb5)), closes [#347](https://github.com/lobinuxsoft/tatu/issues/347)
+
+
+### Bug Fixes
+
+* bring in [#407](https://github.com/lobinuxsoft/tatu/issues/407) and [#408](https://github.com/lobinuxsoft/tatu/issues/408) with the Cargo.toml and CSP merge fixes ([7835cab](https://github.com/lobinuxsoft/tatu/commit/7835cab673d510cf51f8a99f84058d21c391f141))
+* **linux:** keep Tatu's icon when the updater relaunches it ([6c88a37](https://github.com/lobinuxsoft/tatu/commit/6c88a3770d161c4a358a2018be8f0f98f3fe8d5d))
+
 ## [0.20.3](https://github.com/lobinuxsoft/tatu/compare/v0.20.2...v0.20.3) (2026-12-16)
 
 
