@@ -30,6 +30,56 @@ let appliedAnimated = true;
 let appliedStatic = true;
 let appliedNsfw = false;
 let appliedHumor = true;
+let localPreviews = {}; // local path -> data: URL (#373), the webview can't load a path itself
+
+// A slot holds either an SGDB https URL or, since #373, the path of an
+// image the user picked from their own disk.
+function isLocalArt(value) {
+  return !!value && !/^https?:\/\//.test(value);
+}
+
+// "Usar imagen propia" button for the empty states (#373): SteamGridDB has
+// nothing for the game (End of Abyss had no entry at all), the API key is
+// missing, or the active tab came back empty.
+function localArtButtonHtml() {
+  return `<button class="cartridge-btn-secondary art-local-btn">Usar imagen propia (${esc(TABS[activeTab].label)})</button>`;
+}
+
+function wireLocalArtButtons(el) {
+  el.querySelectorAll(".art-local-btn").forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      pickLocalArt();
+    };
+  });
+}
+
+function showArtError(msg) {
+  document.getElementById("artworkSaveErr")?.remove();
+  document.getElementById("artworkSelectedRow").insertAdjacentHTML(
+    "afterend",
+    `<div class="cartridge-warn" id="artworkSaveErr">${esc(msg)}</div>`,
+  );
+}
+
+// Picks a local image for the ACTIVE tab's slot — same role an SGDB thumb
+// click has, persisted by the same Guardar. The preview is read up front so
+// a file that isn't really a PNG/JPG/WEBP is refused here, not at Guardar.
+async function pickLocalArt() {
+  const slot = TABS[activeTab].slot;
+  const path = await invoke("pick_artwork_image").catch(() => null);
+  if (!path) return;
+  try {
+    localPreviews[path] = await invoke("artwork_local_preview", { path });
+  } catch (e) {
+    showArtError(`No pude usar esa imagen: ${String(e)}`);
+    return;
+  }
+  document.getElementById("artworkSaveErr")?.remove();
+  selection[slot] = path;
+  renderSelectedRow();
+  renderGrid();
+}
 
 function emptySelection() {
   return { griddb_game_id: 0, grid_portrait: "", grid_landscape: "", hero: "", logo: "", icon: "" };
@@ -60,7 +110,10 @@ export function artworkTabHtml() {
     `<div class="art-tabs" id="artworkTabs">` +
     Object.entries(TABS).map(([key, t]) => `<div class="art-tab${key === "capsule" ? " active" : ""}" data-art="${key}">${esc(t.label)}</div>`).join("") +
     `</div>` +
+    `<div class="art-tabs-actions">` +
+    `<button class="cartridge-btn-secondary" id="artworkLocalBtn" title="Elegir una imagen de tu PC para la pestaña activa">Imagen propia</button>` +
     `<button class="cartridge-btn-secondary" id="artworkFiltersBtn">▽ Filtros</button>` +
+    `</div>` +
     `</div>` +
     `<div class="art-filters-panel hidden" id="artworkFiltersPanel">` +
     `<div class="art-filters-label">Tipos</div>` +
@@ -105,8 +158,10 @@ export function installArtworkTabHandlers(id, name, onSave) {
   appliedStatic = true;
   appliedNsfw = false;
   appliedHumor = true;
+  localPreviews = {};
 
   document.getElementById("artworkSearchInput").value = gameName;
+  document.getElementById("artworkLocalBtn").onclick = () => pickLocalArt();
   installFiltersPanel();
   renderSelectedRow();
 
@@ -130,14 +185,23 @@ export function installArtworkTabHandlers(id, name, onSave) {
     const btn = document.getElementById("artworkSave");
     btn.disabled = true;
     try {
-      await invoke("set_artwork", { id: targetId, artwork: selection });
+      // A local pick comes back pointing at Tatu's own stored copy (#373) —
+      // carry its preview over so the row doesn't flash empty.
+      const stored = await invoke("set_artwork", { id: targetId, artwork: selection });
+      for (const tab of Object.values(TABS)) {
+        const before = selection[tab.slot];
+        const after = stored[tab.slot];
+        if (isLocalArt(after) && before !== after && localPreviews[before]) {
+          localPreviews[after] = localPreviews[before];
+        }
+      }
+      selection = { ...emptySelection(), ...stored };
+      document.getElementById("artworkSaveErr")?.remove();
+      renderSelectedRow();
+      renderGrid();
       if (onSaved) onSaved({ ...selection });
     } catch (e) {
-      document.getElementById("artworkSaveErr")?.remove();
-      document.getElementById("artworkSelectedRow").insertAdjacentHTML(
-        "afterend",
-        `<div class="cartridge-warn" id="artworkSaveErr">No pude guardar: ${esc(String(e))}</div>`,
-      );
+      showArtError(`No pude guardar: ${String(e)}`);
     } finally {
       btn.disabled = false;
     }
@@ -226,7 +290,10 @@ async function doSearch(term) {
   try {
     const results = await invoke("steamgriddb_search", { term: trimmed });
     if (!results.length) {
-      resultsEl.innerHTML = `<div class="cartridge-guide">Sin resultados para "${esc(trimmed)}".</div>`;
+      resultsEl.innerHTML =
+        `<div class="cartridge-guide">Sin resultados para "${esc(trimmed)}" en SteamGridDB. ` +
+        `Podés usar una imagen de tu PC.<div class="art-local-hint">${localArtButtonHtml()}</div></div>`;
+      wireLocalArtButtons(resultsEl);
       return;
     }
     resultsEl.innerHTML = results
@@ -245,7 +312,9 @@ async function doSearch(term) {
       loadTab(activeTab, false);
     };
   } catch (e) {
-    resultsEl.innerHTML = `<div class="cartridge-warn">${esc(String(e))}</div>`;
+    resultsEl.innerHTML =
+      `<div class="cartridge-warn">${esc(String(e))}<div class="art-local-hint">${localArtButtonHtml()}</div></div>`;
+    wireLocalArtButtons(resultsEl);
   }
 }
 
@@ -257,7 +326,10 @@ const PAGE_SIZE = 50;
 async function loadTab(tabKey, append) {
   const gridEl = document.getElementById("artworkGrid");
   if (!selection.griddb_game_id) {
-    gridEl.innerHTML = `<div class="loading">Elegí un resultado de la búsqueda primero.</div>`;
+    gridEl.innerHTML =
+      `<div class="loading">Elegí un resultado de la búsqueda primero, o usá una imagen de tu PC.` +
+      `<div class="art-local-hint">${localArtButtonHtml()}</div></div>`;
+    wireLocalArtButtons(gridEl);
     return;
   }
   const cache = imageCache[tabKey] || { items: [], page: 0, hasMore: false };
@@ -297,7 +369,17 @@ function renderGrid() {
   const tab = TABS[activeTab];
   const cache = imageCache[activeTab] || { items: [], hasMore: false };
   if (!cache.items.length) {
-    gridEl.innerHTML = `<div class="loading">Sin ${esc(tab.label)} para este juego.</div>`;
+    // No SGDB game picked yet: keep loadTab's own hint instead of a
+    // misleading "nothing for this game".
+    if (!selection.griddb_game_id) {
+      loadTab(activeTab, false);
+      loadMoreEl.innerHTML = "";
+      return;
+    }
+    gridEl.innerHTML =
+      `<div class="loading">Sin ${esc(tab.label)} para este juego en SteamGridDB.` +
+      `<div class="art-local-hint">${localArtButtonHtml()}</div></div>`;
+    wireLocalArtButtons(gridEl);
     loadMoreEl.innerHTML = "";
     return;
   }
@@ -349,11 +431,31 @@ function renderGrid() {
 
 function renderSelectedRow() {
   const el = document.getElementById("artworkSelectedRow");
+  const missing = [];
   el.innerHTML = Object.values(TABS)
     .map(tab => {
       const url = selection[tab.slot];
-      const preview = url ? `<img src="${esc(url)}">` : `<div class="art-empty"></div>`;
+      let preview = `<div class="art-empty"></div>`;
+      if (isLocalArt(url)) {
+        if (localPreviews[url]) {
+          preview = `<div class="art-local-pick"><img src="${esc(localPreviews[url])}"><span class="art-local-badge">PC</span></div>`;
+        } else {
+          missing.push(url);
+        }
+      } else if (url) {
+        preview = `<img src="${esc(url)}">`;
+      }
       return `<div class="art-selected-slot"><span>${esc(tab.label)}</span>${preview}</div>`;
     })
     .join("");
+  // A local pick loaded from state.json (a reopen) has no preview yet —
+  // read it once, then redraw. A missing file just stays an empty square.
+  for (const path of missing) {
+    invoke("artwork_local_preview", { path })
+      .then(dataUrl => {
+        localPreviews[path] = dataUrl;
+        if (Object.values(selection).includes(path)) renderSelectedRow();
+      })
+      .catch(() => {});
+  }
 }

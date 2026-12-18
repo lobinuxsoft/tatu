@@ -4,6 +4,7 @@
 // despite the similar name.
 mod artwork_search;
 mod assets;
+mod custom_art;
 mod drives;
 mod goldberg;
 mod install;
@@ -37,6 +38,7 @@ pub use assets::{
     fetch_live_steam_preview, fetch_non_steam_cartridge_description,
     fetch_non_steam_cartridge_screenshots, fetch_non_steam_cartridge_trailer,
 };
+pub use custom_art::{custom_art_root, preview_data_url, store_custom_art};
 pub use drives::{RemovableDrive, list_removable_drives};
 #[cfg(unix)]
 pub use format::{format_as_cartridge, mount_cartridge};

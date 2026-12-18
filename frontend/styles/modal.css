@@ -91,3 +91,8 @@
 .art-selected-slot span { font-size: 0.65rem; color: var(--fg-dim); text-transform: uppercase; }
 .art-selected-slot img { width: 64px; height: 64px; object-fit: cover; border-radius: var(--r-sm); border: 1px solid var(--border); }
 .art-selected-slot .art-empty { width: 64px; height: 64px; border-radius: var(--r-sm); border: 1px dashed var(--border); }
+/* Own art (#373): a picture from the user's PC instead of an SGDB pick. */
+.art-tabs-actions { display: flex; gap: 0.4rem; }
+.art-local-hint { margin-top: 0.5rem; }
+.art-local-pick { position: relative; }
+.art-local-badge { position: absolute; bottom: 0.2rem; right: 0.2rem; background: var(--accent); color: var(--bg-panel); font-size: 0.55rem; font-weight: 700; padding: 0.02rem 0.25rem; border-radius: var(--r-sm); }

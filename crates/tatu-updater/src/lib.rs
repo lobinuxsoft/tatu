@@ -17,10 +17,14 @@
 //!    what proves the release was made by whoever holds the signing key.
 //! 4. [`apply`] swaps it in place; [`relaunch`] starts the new copy.
 //!
+//! [`desktop`] keeps the AppImage's menu entry paired with its window, so a
+//! copy the updater started shows the same icon as one opened from the menu.
+//!
 //! Nothing here runs without the user pressing "Actualizar" — the tracker
 //! only calls [`fetch_latest`] on its own.
 
 mod checksums;
+pub mod desktop;
 mod install;
 mod release;
 mod signing;
