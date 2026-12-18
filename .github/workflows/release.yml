@@ -333,18 +333,29 @@ jobs:
                   chmod +x "$DEST"
                   echo "  Moved to: $DEST"
               fi
-              "$DEST" --appimage-extract "$DESKTOP_ID.png" >/dev/null 2>&1
-              if [ -f "squashfs-root/$DESKTOP_ID.png" ]; then
-                  cp "squashfs-root/$DESKTOP_ID.png" "$ICON_DIR/$DESKTOP_ID.png"
-                  rm -rf squashfs-root
-                  echo "  Icon installed"
+              # Copy the icon straight from the running AppImage ("$HERE"). The old
+              # `--appimage-extract $DESKTOP_ID.png` only got a symlink into usr/share/
+              # icons, left dangling, so the icon was never installed and the menu entry
+              # pointed at a missing file. The app also does this on every start.
+              ICON_OK=
+              for SRC in "$HERE"/usr/share/icons/hicolor/*/apps/"$DESKTOP_ID.png"; do
+                  [ -f "$SRC" ] || continue
+                  SIZE_DIR="$(basename "$(dirname "$(dirname "$SRC")")")"
+                  mkdir -p "$ICON_DIR/hicolor/$SIZE_DIR/apps"
+                  cp "$SRC" "$ICON_DIR/hicolor/$SIZE_DIR/apps/$DESKTOP_ID.png" && ICON_OK=1
+              done
+              if [ -z "$ICON_OK" ] && [ -f "$HERE/$DESKTOP_ID.png" ]; then
+                  mkdir -p "$ICON_DIR/hicolor/256x256/apps"
+                  cp "$HERE/$DESKTOP_ID.png" "$ICON_DIR/hicolor/256x256/apps/$DESKTOP_ID.png" && ICON_OK=1
               fi
+              [ -n "$ICON_OK" ] && echo "  Icon installed"
+              rm -f "${ICON_DIR:?}/${DESKTOP_ID:?}.png"
               cat > "$DESKTOP_DIR/$DESKTOP_ID.desktop" << DESKTOP
           [Desktop Entry]
           Name=$APP_NAME
           Comment=Track your Steam game library progress, achievements, trading cards and badges
           Exec=$DEST --run
-          Icon=$ICON_DIR/$DESKTOP_ID.png
+          Icon=$DESKTOP_ID
           Type=Application
           Categories=Game;Utility;
           Keywords=steam;games;progress;achievements;trading cards;
@@ -365,7 +376,8 @@ jobs:
                   \( -iname "*tatu*.AppImage" -o -iname "Game_Progress_Tracker*.AppImage" \) \
                   -delete 2>/dev/null
               rm -f "$DESKTOP_DIR/$DESKTOP_ID.desktop"
-              rm -f "$ICON_DIR/$DESKTOP_ID.png"
+              rm -f "${ICON_DIR:?}/${DESKTOP_ID:?}.png"
+              rm -f "${ICON_DIR:?}"/hicolor/*/apps/"${DESKTOP_ID:?}.png"
               rm -rf "${HOME}/.cache/tatu-tracker"
               echo "Uninstalled."
           }
