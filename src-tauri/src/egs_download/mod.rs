@@ -43,6 +43,10 @@ const CHUNK_MAGIC: u32 = 0xB1FE3AA2;
 /// confirmed against `legendary`'s `ChunkDataList.read`/`ChunkInfo.path`
 /// (`manifest_version >= 22` is the exact condition both use).
 const SECRET_GUID_FEATURE_LEVEL: i32 = 22;
+/// Most memory to reserve up front from a size the server declares. The
+/// buffer still grows past this if the data really is bigger; this only
+/// stops a wrong header from reserving gigabytes before reading a byte.
+const MAX_RESERVE: usize = 64 << 20;
 
 // ---------------------------------------------------------------------
 // Byte reader — UE4's own binary serialization primitives. Deliberately
@@ -66,7 +70,7 @@ impl<'a> ByteReader<'a> {
     }
 
     fn remaining(&self) -> usize {
-        self.data.len() - self.pos
+        self.data.len().saturating_sub(self.pos)
     }
 
     fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
@@ -77,29 +81,48 @@ impl<'a> ByteReader<'a> {
                 self.remaining()
             ));
         }
-        let slice = &self.data[self.pos..self.pos + n];
+        let slice = self
+            .data
+            .get(self.pos..self.pos.saturating_add(n))
+            .ok_or_else(|| format!("manifest read overflow: wanted {n} bytes at {}", self.pos))?;
         self.pos += n;
         Ok(slice)
     }
 
+    /// Exactly `N` bytes as an array, for the fixed-size reads below.
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
+        self.bytes(N)?
+            .try_into()
+            .map_err(|_| format!("manifest read overflow: wanted {N} bytes"))
+    }
+
     fn u8(&mut self) -> Result<u8, String> {
-        Ok(self.bytes(1)?[0])
+        let [b] = self.array::<1>()?;
+        Ok(b)
     }
 
     fn u32(&mut self) -> Result<u32, String> {
-        Ok(u32::from_le_bytes(self.bytes(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.array()?))
     }
 
     fn i32(&mut self) -> Result<i32, String> {
-        Ok(i32::from_le_bytes(self.bytes(4)?.try_into().unwrap()))
+        Ok(i32::from_le_bytes(self.array()?))
     }
 
     fn u64(&mut self) -> Result<u64, String> {
-        Ok(u64::from_le_bytes(self.bytes(8)?.try_into().unwrap()))
+        Ok(u64::from_le_bytes(self.array()?))
     }
 
     fn i64(&mut self) -> Result<i64, String> {
-        Ok(i64::from_le_bytes(self.bytes(8)?.try_into().unwrap()))
+        Ok(i64::from_le_bytes(self.array()?))
+    }
+
+    /// Room to reserve for `count` items read from here, each taking at
+    /// least `min_item_bytes`. A broken manifest can declare billions of
+    /// items; reserving that up front aborted the whole app (#381) before
+    /// the first short read could return an error.
+    fn capacity_for(&self, count: usize, min_item_bytes: usize) -> usize {
+        count.min(self.remaining() / min_item_bytes.max(1))
     }
 
     fn guid(&mut self) -> Result<[u32; 4], String> {
@@ -107,7 +130,7 @@ impl<'a> ByteReader<'a> {
     }
 
     fn sha1(&mut self) -> Result<[u8; 20], String> {
-        Ok(self.bytes(20)?.try_into().unwrap())
+        self.array()
     }
 
     /// UE4's `FString` wire format: an `i32` length prefix. Positive means
@@ -125,7 +148,7 @@ impl<'a> ByteReader<'a> {
             String::from_utf8(without_nul.to_vec())
                 .map_err(|e| format!("manifest FString is not valid UTF-8: {e}"))
         } else {
-            let units = (-length) as usize;
+            let units = length.unsigned_abs() as usize;
             let raw = self.bytes(units * 2)?;
             // `chunks_exact` over `as_chunks`: the latter is still nightly-only
             // (`slice_as_chunks`) on the stable toolchains this project builds
@@ -140,7 +163,8 @@ impl<'a> ByteReader<'a> {
             #[allow(clippy::chunks_exact_to_as_chunks)]
             let code_units: Vec<u16> = raw
                 .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .filter_map(|c| <[u8; 2]>::try_from(c).ok())
+                .map(u16::from_le_bytes)
                 .collect();
             let without_nul = code_units.strip_suffix(&[0]).unwrap_or(&code_units);
             Ok(String::from_utf16_lossy(without_nul))
@@ -252,10 +276,10 @@ pub fn parse_manifest(raw: &[u8]) -> Result<Manifest, String> {
         ));
     }
 
-    let body_raw = &raw[header_size as usize..];
+    let body_raw = raw.get(header_size as usize..).unwrap_or_default();
     let body = if stored_as & 0x01 != 0 {
         let mut decoder = ZlibDecoder::new(body_raw);
-        let mut buf = Vec::with_capacity(data_size_uncompressed as usize);
+        let mut buf = Vec::with_capacity((data_size_uncompressed as usize).min(MAX_RESERVE));
         decoder
             .read_to_end(&mut buf)
             .map_err(|e| format!("manifest zlib decompress failed: {e}"))?;
@@ -342,19 +366,19 @@ fn parse_chunk_list(r: &mut ByteReader, feature_level: i32) -> Result<Vec<ChunkI
     let _version = r.u8()?;
     let count = r.u32()? as usize;
 
-    let mut guids = Vec::with_capacity(count);
+    let mut guids = Vec::with_capacity(r.capacity_for(count, 16));
     for _ in 0..count {
         guids.push(r.guid()?);
     }
-    let mut hashes = Vec::with_capacity(count);
+    let mut hashes = Vec::with_capacity(r.capacity_for(count, 8));
     for _ in 0..count {
         hashes.push(r.u64()?);
     }
-    let mut sha1s = Vec::with_capacity(count);
+    let mut sha1s = Vec::with_capacity(r.capacity_for(count, 20));
     for _ in 0..count {
         sha1s.push(r.sha1()?);
     }
-    let mut group_nums = Vec::with_capacity(count);
+    let mut group_nums = Vec::with_capacity(r.capacity_for(count, 1));
     for _ in 0..count {
         group_nums.push(r.u8()?);
     }
@@ -385,14 +409,21 @@ fn parse_chunk_list(r: &mut ByteReader, feature_level: i32) -> Result<Vec<ChunkI
         ));
     }
 
-    Ok((0..count)
-        .map(|i| ChunkInfo {
-            guid: guids[i],
-            hash: hashes[i],
-            sha1: sha1s[i],
-            group_num: group_nums[i],
-            secret_guid: secret_guids[i].filter(|g| *g != [0, 0, 0, 0]),
-        })
+    Ok(guids
+        .into_iter()
+        .zip(hashes)
+        .zip(sha1s)
+        .zip(group_nums)
+        .zip(secret_guids)
+        .map(
+            |((((guid, hash), sha1), group_num), secret_guid)| ChunkInfo {
+                guid,
+                hash,
+                sha1,
+                group_num,
+                secret_guid: secret_guid.filter(|g| *g != [0, 0, 0, 0]),
+            },
+        )
         .collect())
 }
 
@@ -402,7 +433,7 @@ fn parse_file_list(r: &mut ByteReader) -> Result<Vec<FileEntry>, String> {
     let version = r.u8()?;
     let count = r.u32()? as usize;
 
-    let mut filenames = Vec::with_capacity(count);
+    let mut filenames = Vec::with_capacity(r.capacity_for(count, 4));
     for _ in 0..count {
         filenames.push(r.fstring()?);
     }
@@ -412,7 +443,7 @@ fn parse_file_list(r: &mut ByteReader) -> Result<Vec<FileEntry>, String> {
     for _ in 0..count {
         r.sha1()?; // whole-file SHA1 — not verified here, per-chunk SHA1 already covers integrity
     }
-    let mut flags = Vec::with_capacity(count);
+    let mut flags = Vec::with_capacity(r.capacity_for(count, 1));
     for _ in 0..count {
         flags.push(r.u8()?);
     }
@@ -420,10 +451,10 @@ fn parse_file_list(r: &mut ByteReader) -> Result<Vec<FileEntry>, String> {
         r.fstring_array()?; // install_tags — not used, Tatu always installs everything
     }
 
-    let mut chunk_parts_per_file = Vec::with_capacity(count);
+    let mut chunk_parts_per_file = Vec::with_capacity(r.capacity_for(count, 4));
     for _ in 0..count {
         let part_count = r.u32()?;
-        let mut parts = Vec::with_capacity(part_count as usize);
+        let mut parts = Vec::with_capacity(r.capacity_for(part_count as usize, 28));
         let mut file_offset = 0u64;
         for _ in 0..part_count {
             let part_start = r.tell();
@@ -763,10 +794,11 @@ fn download_chunk_from(
             "chunk {path} is encrypted — unsupported (no known key source)"
         ));
     }
-    let payload_raw = &raw[header_size as usize..];
+    let payload_raw = raw.get(header_size as usize..).unwrap_or_default();
     let payload = if stored_as & 0x01 != 0 {
         let mut decoder = ZlibDecoder::new(payload_raw);
-        let mut buf = Vec::with_capacity(data_size_uncompressed.unwrap_or(0) as usize);
+        let mut buf =
+            Vec::with_capacity((data_size_uncompressed.unwrap_or(0) as usize).min(MAX_RESERVE));
         decoder
             .read_to_end(&mut buf)
             .map_err(|e| format!("chunk {path} decompress failed: {e}"))?;
@@ -860,16 +892,18 @@ pub fn download_game(
                 let payload = download_chunk(mirrors, manifest, chunk_info)?;
                 chunk_cache.insert(part.guid, payload);
             }
-            let payload = &chunk_cache[&part.guid];
             let start = part.offset as usize;
             let end = start + part.size as usize;
-            if end > payload.len() {
+            let Some(bytes) = chunk_cache
+                .get(&part.guid)
+                .and_then(|payload| payload.get(start..end))
+            else {
                 return Err(format!(
                     "chunk part for {} reads past its chunk's decompressed size",
                     file.filename
                 ));
-            }
-            out.write_all(&payload[start..end])
+            };
+            out.write_all(bytes)
                 .map_err(|e| format!("write {dest_path:?} failed: {e}"))?;
         }
 
@@ -900,6 +934,58 @@ pub fn download_game(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #381: a chunk list that declares ~4 billion chunks used to reserve
+    /// tens of gigabytes before the first read, which aborts the app. Now
+    /// the short read returns an error.
+    #[test]
+    fn huge_declared_chunk_count_is_an_error_not_an_abort() {
+        let mut data = Vec::new();
+        data.extend_from_slice(&64u32.to_le_bytes()); // size
+        data.push(0); // version
+        data.extend_from_slice(&u32::MAX.to_le_bytes()); // count
+        data.extend_from_slice(&[0u8; 40]);
+        let mut r = ByteReader::new(&data);
+        assert!(parse_chunk_list(&mut r, 22).is_err());
+    }
+
+    /// #381: the same for a file list with a huge file or part count.
+    #[test]
+    fn huge_declared_file_count_is_an_error_not_an_abort() {
+        let mut data = Vec::new();
+        data.extend_from_slice(&64u32.to_le_bytes()); // size
+        data.push(0); // version
+        data.extend_from_slice(&u32::MAX.to_le_bytes()); // count
+        data.extend_from_slice(&[0u8; 40]);
+        let mut r = ByteReader::new(&data);
+        assert!(parse_file_list(&mut r).is_err());
+    }
+
+    /// #381: the most negative length can't be negated; it must come back
+    /// as a short read, not an overflow.
+    #[test]
+    fn fstring_with_most_negative_length_is_an_error() {
+        let data = i32::MIN.to_le_bytes();
+        let mut r = ByteReader::new(&data);
+        assert!(r.fstring().is_err());
+    }
+
+    /// #381: truncated or garbage manifests are errors at every length.
+    #[test]
+    fn truncated_manifest_is_an_error_at_every_length() {
+        let mut data = Vec::new();
+        data.extend_from_slice(&MANIFEST_MAGIC.to_le_bytes());
+        data.extend_from_slice(&41u32.to_le_bytes()); // header size
+        data.extend_from_slice(&u32::MAX.to_le_bytes()); // uncompressed size
+        data.extend_from_slice(&0u32.to_le_bytes()); // compressed size
+        data.extend_from_slice(&[0u8; 20]); // sha1
+        data.push(0); // stored as: raw
+        data.extend_from_slice(&22i32.to_le_bytes()); // feature level
+        data.extend_from_slice(&[0xFFu8; 64]);
+        for end in 0..=data.len() {
+            assert!(parse_manifest(data.get(..end).unwrap()).is_err());
+        }
+    }
 
     #[test]
     fn chunk_dir_thresholds_check_highest_first() {

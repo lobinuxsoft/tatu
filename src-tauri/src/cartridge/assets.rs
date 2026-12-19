@@ -697,8 +697,8 @@ fn pick_hls_rendition(master_url: &str, playlist: &str) -> Option<(String, Strin
 
     let lines: Vec<&str> = playlist.lines().collect();
     let mut renditions: Vec<(u32, &str)> = Vec::new();
-    for i in 0..lines.len() {
-        let Some(height) = lines[i]
+    for (i, line) in lines.iter().enumerate() {
+        let Some(height) = line
             .strip_prefix("#EXT-X-STREAM-INF:")
             .and_then(extract_resolution_height)
         else {

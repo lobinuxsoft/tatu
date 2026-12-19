@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -49,11 +49,12 @@ fn discover_endpoint() -> Result<String, String> {
         .read_to_string()
         .map_err(|e| format!("HLTB read error: {e}"))?;
 
-    let script_re = Regex::new(r#"src="(/_next/static/chunks/[^"]+\.js)""#).unwrap();
+    let script_re = Regex::new(r#"src="(/_next/static/chunks/[^"]+\.js)""#)
+        .map_err(|e| format!("HLTB script pattern: {e}"))?;
     let fetch_re = Regex::new(
         r#"fetch\s*\(\s*["']/api/([a-zA-Z0-9_]+)[^"']*["']\s*,\s*\{[^}]*method:\s*["']POST"#,
     )
-    .unwrap();
+    .map_err(|e| format!("HLTB fetch pattern: {e}"))?;
 
     for cap in script_re.captures_iter(&html) {
         let script_path = &cap[1];
@@ -89,7 +90,11 @@ fn fetch_auth_fresh(endpoint: &str) -> Result<AuthInfo, String> {
         .read_json()
         .map_err(|e| format!("HLTB init parse error: {e}"))?;
 
-    let token = json["token"].as_str().unwrap_or("").to_string();
+    let token = json
+        .get("token")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let mut key = String::new();
     let mut value = String::new();
     if let Some(obj) = json.as_object() {
@@ -115,9 +120,9 @@ fn fetch_auth_fresh(endpoint: &str) -> Result<AuthInfo, String> {
 /// Get cached auth or fetch a fresh one.
 fn get_auth() -> Result<(String, String, String, String, String), String> {
     {
-        let cache = AUTH_CACHE.lock().unwrap();
+        let cache = AUTH_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(ref auth) = *cache
-            && now_secs() - auth.fetched_at < AUTH_TTL_SECS
+            && now_secs().saturating_sub(auth.fetched_at) < AUTH_TTL_SECS
         {
             return Ok((
                 auth.endpoint.clone(),
@@ -139,7 +144,7 @@ fn get_auth() -> Result<(String, String, String, String, String), String> {
         format!("{}{}", BASE_URL, auth.endpoint),
     );
 
-    let mut cache = AUTH_CACHE.lock().unwrap();
+    let mut cache = AUTH_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     *cache = Some(auth);
 
     Ok(result)
@@ -175,8 +180,10 @@ pub fn search(game_name: &str) -> Result<Vec<HltbResult>, String> {
         "useCache": true
     });
 
-    if !key.is_empty() {
-        payload[&key] = serde_json::Value::String(value.clone());
+    if !key.is_empty()
+        && let Some(fields) = payload.as_object_mut()
+    {
+        fields.insert(key.clone(), serde_json::Value::String(value.clone()));
     }
 
     let resp: serde_json::Value = ureq::post(&search_url)
@@ -193,13 +200,19 @@ pub fn search(game_name: &str) -> Result<Vec<HltbResult>, String> {
         .read_json()
         .map_err(|e| format!("HLTB search parse error: {e}"))?;
 
-    let data = resp["data"].as_array().ok_or("No data in HLTB response")?;
+    let data = resp
+        .get("data")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("No data in HLTB response")?;
 
     let results: Vec<HltbResult> = data
         .iter()
         .filter_map(|g| {
-            let game_id = g["game_id"].as_u64()?;
-            let game_name = g["game_name"].as_str()?.to_string();
+            let game_id = g.get("game_id").and_then(serde_json::Value::as_u64)?;
+            let game_name = g
+                .get("game_name")
+                .and_then(serde_json::Value::as_str)?
+                .to_string();
             let to_hours = |v: &serde_json::Value| {
                 let secs = v.as_f64().unwrap_or(0.0);
                 (secs / 3600.0 * 10.0).round() / 10.0
@@ -210,7 +223,10 @@ pub fn search(game_name: &str) -> Result<Vec<HltbResult>, String> {
                 main_hours: to_hours(&g["comp_main"]),
                 extra_hours: to_hours(&g["comp_plus"]),
                 completionist_hours: to_hours(&g["comp_100"]),
-                review_score: g["review_score"].as_u64().unwrap_or(0) as u32,
+                review_score: g
+                    .get("review_score")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0) as u32,
             })
         })
         .collect();

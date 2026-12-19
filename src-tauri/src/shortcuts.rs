@@ -100,7 +100,7 @@ pub fn parse_shortcuts(steam_id: &str) -> Result<Vec<NonSteamGame>, String> {
     // We scan for AppName fields and collect surrounding fields.
     while i < len {
         // Look for AppName key (0x01 "AppName" 0x00 value 0x00).
-        if i + 9 < len && data[i] == 0x01 {
+        if i + 9 < len && data.get(i) == Some(&0x01) {
             let key = read_cstring(&data, i + 1);
             if let Some((key_str, after_key)) = key
                 && (key_str == "AppName" || key_str == "appname")
@@ -109,8 +109,7 @@ pub fn parse_shortcuts(steam_id: &str) -> Result<Vec<NonSteamGame>, String> {
                 // Found a game entry. Now scan nearby bytes for other fields.
                 let search_start = i.saturating_sub(200);
                 let search_end = (after_val + 500).min(len);
-                let region = &data[search_start..search_end];
-                let _offset = i - search_start;
+                let region = data.get(search_start..search_end).unwrap_or_default();
 
                 let appid = find_int_field(region, "appid").unwrap_or(0) as u64;
                 let exe = unquote(find_string_field(region, "Exe").unwrap_or_default());
@@ -200,8 +199,9 @@ fn account_id(steam_id: &str) -> Option<u64> {
 /// Read a null-terminated C string starting at `pos`.
 /// Returns (string, position_after_null).
 fn read_cstring(data: &[u8], pos: usize) -> Option<(String, usize)> {
-    let end = data[pos..].iter().position(|&b| b == 0)?;
-    let s = String::from_utf8_lossy(&data[pos..pos + end]).to_string();
+    let rest = data.get(pos..)?;
+    let end = rest.iter().position(|&b| b == 0)?;
+    let s = String::from_utf8_lossy(rest.get(..end)?).to_string();
     Some((s, pos + end + 1))
 }
 
@@ -209,11 +209,12 @@ fn read_cstring(data: &[u8], pos: usize) -> Option<(String, usize)> {
 fn find_string_field(region: &[u8], key: &str) -> Option<String> {
     let key_bytes = key.as_bytes();
     for i in 0..region.len().saturating_sub(key_bytes.len() + 3) {
-        if region[i] == 0x01 && region[i + 1..].starts_with(key_bytes) {
-            let after_key = i + 1 + key_bytes.len();
-            if after_key < region.len() && region[after_key] == 0x00 {
-                return read_cstring(region, after_key + 1).map(|(s, _)| s);
-            }
+        let Some(rest) = region.get(i..) else { break };
+        if let Some(after_type) = rest.strip_prefix(&[0x01])
+            && after_type.starts_with(key_bytes)
+            && after_type.get(key_bytes.len()) == Some(&0x00)
+        {
+            return read_cstring(region, i + 1 + key_bytes.len() + 1).map(|(s, _)| s);
         }
     }
     None
@@ -223,19 +224,13 @@ fn find_string_field(region: &[u8], key: &str) -> Option<String> {
 fn find_int_field(region: &[u8], key: &str) -> Option<u32> {
     let key_bytes = key.as_bytes();
     for i in 0..region.len().saturating_sub(key_bytes.len() + 6) {
-        if region[i] == 0x02 && region[i + 1..].starts_with(key_bytes) {
-            let after_key = i + 1 + key_bytes.len();
-            if after_key < region.len() && region[after_key] == 0x00 {
-                let val_start = after_key + 1;
-                if val_start + 4 <= region.len() {
-                    return Some(u32::from_le_bytes([
-                        region[val_start],
-                        region[val_start + 1],
-                        region[val_start + 2],
-                        region[val_start + 3],
-                    ]));
-                }
-            }
+        let Some(rest) = region.get(i..) else { break };
+        if let Some(after_type) = rest.strip_prefix(&[0x02])
+            && let Some(after_key) = after_type.strip_prefix(key_bytes)
+            && let Some(value) = after_key.strip_prefix(&[0x00])
+            && let Some(bytes) = value.first_chunk::<4>()
+        {
+            return Some(u32::from_le_bytes(*bytes));
         }
     }
     None

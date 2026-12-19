@@ -332,10 +332,9 @@ fn write_launcher_card(
 /// whole thing. `.webm`/Matroska's own EBML magic number catches the video
 /// case SteamGridDB also serves for some picks.
 fn looks_animated(bytes: &[u8]) -> bool {
-    let head = &bytes[..bytes.len().min(128)];
-    (bytes.len() >= 12
-        && &bytes[0..4] == b"RIFF"
-        && &bytes[8..12] == b"WEBP"
+    let head = bytes.get(..128).unwrap_or(bytes);
+    (bytes.starts_with(b"RIFF")
+        && bytes.get(8..12) == Some(b"WEBP")
         && head.windows(4).any(|w| w == b"ANIM"))
         || bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3])
 }

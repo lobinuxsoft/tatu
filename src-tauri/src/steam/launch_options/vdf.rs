@@ -163,12 +163,13 @@ fn find_key_and_block(
 ) -> Option<(usize, usize)> {
     let mut i = level.start;
     while i < level.end {
-        match &toks[i] {
+        let Some(tok) = toks.get(i) else { break };
+        match tok {
             Tok::Str { inner } if unescape(&src[inner.clone()]) == key => {
                 if matches!(toks.get(i + 1), Some(Tok::Open(_))) {
                     let close_idx = matching_close(toks, i + 1);
-                    if let Tok::Close(close_pos) = toks[close_idx] {
-                        return Some((inner.start - 1, close_pos));
+                    if let Some(Tok::Close(close_pos)) = toks.get(close_idx) {
+                        return Some((inner.start.saturating_sub(1), *close_pos));
                     }
                 }
                 i += 2;
@@ -207,17 +208,20 @@ fn navigate(toks: &[Tok], src: &str, path: &[&str]) -> Result<Range<usize>, VdfE
 }
 
 /// Given a byte range `open..close`, return the token-index range strictly
-/// inside those braces.
+/// inside those braces. `block` always comes from [`find_block`], so both
+/// braces exist; if they somehow don't, the range is empty and the next
+/// lookup reports the key as missing instead of closing the app.
 fn brace_token_range(toks: &[Tok], block: &Range<usize>) -> Range<usize> {
     let open_idx = toks
         .iter()
-        .position(|t| matches!(t, Tok::Open(p) if *p == block.start))
-        .expect("block.start is an Open we produced");
+        .position(|t| matches!(t, Tok::Open(p) if *p == block.start));
     let close_idx = toks
         .iter()
-        .position(|t| matches!(t, Tok::Close(p) if *p == block.end))
-        .expect("block.end is a Close we produced");
-    (open_idx + 1)..close_idx
+        .position(|t| matches!(t, Tok::Close(p) if *p == block.end));
+    match (open_idx, close_idx) {
+        (Some(open), Some(close)) if open < close => (open + 1)..close,
+        _ => toks.len()..toks.len(),
+    }
 }
 
 /// Find `key` at the given token level whose value is a block `{...}`.
@@ -226,13 +230,14 @@ fn brace_token_range(toks: &[Tok], block: &Range<usize>) -> Range<usize> {
 fn find_block(toks: &[Tok], src: &str, level: Range<usize>, key: &str) -> Option<Range<usize>> {
     let mut i = level.start;
     while i < level.end {
-        match &toks[i] {
+        let Some(tok) = toks.get(i) else { break };
+        match tok {
             Tok::Str { inner } if unescape(&src[inner.clone()]) == key => {
                 // Value must be the next token and must be a block.
                 if let Some(Tok::Open(open_pos)) = toks.get(i + 1) {
                     let close_idx = matching_close(toks, i + 1);
-                    if let Tok::Close(close_pos) = toks[close_idx] {
-                        return Some(*open_pos..close_pos);
+                    if let Some(Tok::Close(close_pos)) = toks.get(close_idx) {
+                        return Some(*open_pos..*close_pos);
                     }
                 }
                 // Key present but scalar — not what we want; skip its value.
@@ -257,7 +262,8 @@ fn find_block(toks: &[Tok], src: &str, level: Range<usize>, key: &str) -> Option
 fn find_value(toks: &[Tok], src: &str, level: Range<usize>, key: &str) -> Option<Range<usize>> {
     let mut i = level.start;
     while i < level.end {
-        match &toks[i] {
+        let Some(tok) = toks.get(i) else { break };
+        match tok {
             Tok::Str { inner } if unescape(&src[inner.clone()]) == key => {
                 if let Some(Tok::Str { inner: val }) = toks.get(i + 1) {
                     return Some(val.clone());
@@ -285,11 +291,11 @@ fn skip_value(toks: &[Tok], key_idx: usize) -> usize {
 /// Given the index of an `Open`, return the index of its matching `Close`.
 fn matching_close(toks: &[Tok], open_idx: usize) -> usize {
     let mut depth = 0usize;
-    for (off, t) in toks[open_idx..].iter().enumerate() {
+    for (off, t) in toks.get(open_idx..).unwrap_or_default().iter().enumerate() {
         match t {
             Tok::Open(_) => depth += 1,
             Tok::Close(_) => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     return open_idx + off;
                 }
@@ -298,7 +304,7 @@ fn matching_close(toks: &[Tok], open_idx: usize) -> usize {
         }
     }
     // Balanced input guaranteed by tokenize(); unreachable in practice.
-    toks.len() - 1
+    toks.len().saturating_sub(1)
 }
 
 /// Tokenize VDF into quoted strings and braces. Whitespace and `//` line
@@ -308,13 +314,13 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, VdfError> {
     let mut toks = Vec::new();
     let mut i = 0;
     let mut depth: i64 = 0;
-    while i < bytes.len() {
-        match bytes[i] {
+    while let Some(&byte) = bytes.get(i) {
+        match byte {
             b'"' => {
                 let start = i + 1;
                 let mut j = start;
-                while j < bytes.len() {
-                    match bytes[j] {
+                while let Some(&inner) = bytes.get(j) {
+                    match inner {
                         b'\\' => j += 2, // skip escaped char
                         b'"' => break,
                         _ => j += 1,
@@ -340,7 +346,7 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, VdfError> {
                 i += 1;
             }
             b'/' if bytes.get(i + 1) == Some(&b'/') => {
-                while i < bytes.len() && bytes[i] != b'\n' {
+                while bytes.get(i).is_some_and(|&b| b != b'\n') {
                     i += 1;
                 }
             }

@@ -52,18 +52,30 @@ pub fn fetch_games(api_key: &str, steam_id: &str) -> Result<Vec<Game>, String> {
         .read_json()
         .map_err(|e| format!("JSON parse error: {e}"))?;
 
-    let raw_games = body["response"]["games"]
-        .as_array()
+    let raw_games = body
+        .pointer("/response/games")
+        .and_then(serde_json::Value::as_array)
         .ok_or("No games array in Steam response")?;
 
     let mut games: Vec<Game> = raw_games
         .iter()
         .filter_map(|g| {
-            let id = g["appid"].as_u64()?;
-            let name = g["name"].as_str().unwrap_or("Unknown").to_string();
-            let minutes = g["playtime_forever"].as_u64().unwrap_or(0);
+            let id = g.get("appid").and_then(serde_json::Value::as_u64)?;
+            let name = g
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Unknown")
+                .to_string();
+            let minutes = g
+                .get("playtime_forever")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
             let hours = (minutes as f64 / 60.0 * 10.0).round() / 10.0;
-            let icon = g["img_icon_url"].as_str().unwrap_or("").to_string();
+            let icon = g
+                .get("img_icon_url")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string();
             let tag = classify(id, &name);
             Some(Game {
                 id,
@@ -107,41 +119,56 @@ pub fn fetch_single_detail(game: &mut Game) -> bool {
         return false;
     };
 
-    if let Some(arr) = data["genres"].as_array() {
+    if let Some(arr) = data.get("genres").and_then(serde_json::Value::as_array) {
         game.genres = arr
             .iter()
-            .filter_map(|g| g["description"].as_str().map(String::from))
+            .filter_map(|g| {
+                g.get("description")
+                    .and_then(serde_json::Value::as_str)
+                    .map(String::from)
+            })
             .collect();
     }
-    if let Some(total) = data["achievements"]["total"].as_u64() {
+    if let Some(total) = data
+        .pointer("/achievements/total")
+        .and_then(serde_json::Value::as_u64)
+    {
         game.achievements = total as u32;
     }
-    if let Some(cats) = data["categories"].as_array() {
-        game.has_cards = cats.iter().any(|c| c["id"].as_u64() == Some(29));
+    if let Some(cats) = data.get("categories").and_then(serde_json::Value::as_array) {
+        game.has_cards = cats
+            .iter()
+            .any(|c| c.get("id").and_then(serde_json::Value::as_u64) == Some(29));
     }
-    if let Some(img) = data["header_image"].as_str() {
+    if let Some(img) = data.get("header_image").and_then(serde_json::Value::as_str) {
         game.header_img = img.to_string();
     }
-    if let Some(score) = data["metacritic"]["score"].as_u64() {
+    if let Some(score) = data
+        .pointer("/metacritic/score")
+        .and_then(serde_json::Value::as_u64)
+    {
         game.metacritic = Some(score as u32);
     }
-    if let Some(devs) = data["developers"].as_array() {
+    if let Some(devs) = data.get("developers").and_then(serde_json::Value::as_array) {
         game.developers = devs
             .iter()
             .filter_map(|d| d.as_str().map(String::from))
             .collect();
     }
-    if let Some(pubs) = data["publishers"].as_array() {
+    if let Some(pubs) = data.get("publishers").and_then(serde_json::Value::as_array) {
         game.publishers = pubs
             .iter()
             .filter_map(|p| p.as_str().map(String::from))
             .collect();
     }
-    if let Some(desc) = data["short_description"].as_str() {
+    if let Some(desc) = data
+        .get("short_description")
+        .and_then(serde_json::Value::as_str)
+    {
         game.short_description = desc.to_string();
     }
     if game.tag.is_empty()
-        && let Some(app_type) = data["type"].as_str()
+        && let Some(app_type) = data.get("type").and_then(serde_json::Value::as_str)
     {
         match app_type {
             "demo" | "mod" => game.tag = "demo".into(),

@@ -34,13 +34,11 @@ pub fn list_steam_collections(steam_id: &str) -> Result<Vec<SteamCollection>, St
 
     for entry in &entries {
         // Each entry is a 2-element array: [key_string, object].
-        let arr = match entry.as_array() {
-            Some(a) if a.len() == 2 => a,
-            _ => continue,
+        let Some([_, value]) = entry.as_array().map(Vec::as_slice) else {
+            continue;
         };
-        let obj = match arr[1].as_object() {
-            Some(o) => o,
-            None => continue,
+        let Some(obj) = value.as_object() else {
+            continue;
         };
         let key = obj.get("key").and_then(|v| v.as_str()).unwrap_or("");
         if !key.starts_with("user-collections.") {
