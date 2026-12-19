@@ -214,7 +214,9 @@ fn verify_copy(
         }
         tick();
         let listing = device?;
-        let local = local.join().expect("local hashing thread panicked")?;
+        let local = local
+            .join()
+            .map_err(|_| AndroidError::VerifyInterrupted)??;
         compare(&local, &parse_listing(&listing))
     })
 }

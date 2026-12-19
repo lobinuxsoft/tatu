@@ -270,7 +270,7 @@ pub fn run() {
     #[cfg(not(unix))]
     let builder = builder.invoke_handler(tracker_handler![]);
 
-    builder
+    let result = builder
         // Closing the performance window stops its recording: nothing else
         // would ever stop that sampler thread (the session still gets saved).
         .on_window_event(|window, event| {
@@ -313,7 +313,7 @@ pub fn run() {
                 .windows
                 .first()
                 .cloned()
-                .expect("tauri.conf.json declares no window");
+                .ok_or("tauri.conf.json declares no window")?;
 
             let handle = app.handle().clone();
             WebviewWindowBuilder::from_config(app.handle(), &config)?
@@ -332,8 +332,14 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .run(tauri::generate_context!());
+    // Only reached when Tauri can't start or its event loop fails: there is
+    // no window left to show an error in, so say why on the way out instead
+    // of a panic's backtrace.
+    if let Err(e) = result {
+        eprintln!("[tatu] could not run the app: {e}");
+        std::process::exit(1);
+    }
 }
 
 /// Whether `url` is the app's own frontend rather than somewhere on the web.

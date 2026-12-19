@@ -344,7 +344,7 @@ fn detect_blocking(g: &Game) -> PcDetection {
         foreign.or_else(|| proxies.iter().find(|p| p.taken.is_none()).map(|p| p.name));
     let manifests = patch::list(&g.root);
     let optiscaler = manifests.iter().find(|m| m.id == optiscaler::PATCH_ID);
-    let proxy = optiscaler.and_then(|m| m.meta["proxy"].as_str());
+    let proxy = optiscaler.and_then(|m| m.meta.get("proxy").and_then(serde_json::Value::as_str));
     let gpus = tatu_upscalers::gpu::gpus();
     let scan = detect::scan(&g.root);
     let runs_dlss = gpus.iter().any(|gpu| gpu.dlss);
@@ -564,7 +564,12 @@ pub async fn optiscaler_revert(
         let proxy = patch::load(&root, optiscaler::PATCH_ID)
             .ok()
             .flatten()
-            .and_then(|m| m.meta["proxy"].as_str().map(str::to_string));
+            .and_then(|m| {
+                m.meta
+                    .get("proxy")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            });
         patch::revert(&root, optiscaler::PATCH_ID)
             .map(|report| (report, proxy))
             .map_err(|e| e.to_string())
@@ -876,8 +881,10 @@ fn installed_target(root: &Path) -> Result<String, String> {
     let manifest = patch::load(root, optiscaler::PATCH_ID)
         .map_err(|e| e.to_string())?
         .ok_or("OptiScaler no está instalado en este juego")?;
-    Ok(manifest.meta["target"]
-        .as_str()
+    Ok(manifest
+        .meta
+        .get("target")
+        .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string())
 }
@@ -1073,7 +1080,12 @@ fn sync_launch(g: &Game, recorded: Vec<(String, LaunchChange)>) -> (LaunchReport
     let proxy = patch::load(&g.root, optiscaler::PATCH_ID)
         .ok()
         .flatten()
-        .and_then(|m| m.meta["proxy"].as_str().map(str::to_string));
+        .and_then(|m| {
+            m.meta
+                .get("proxy")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        });
     let dll = proxy
         .filter(|p| !PROTON_NATIVE.contains(&p.as_str()))
         .map(|p| p.trim_end_matches(".dll").to_string());

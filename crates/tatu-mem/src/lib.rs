@@ -131,5 +131,12 @@ pub trait MemoryAccess {
 /// Pointer-chain walking is the hot path for this.
 pub fn read_u64<M: MemoryAccess>(mem: &mut M, addr: u64) -> Result<u64, M::Error> {
     let bytes = mem.read(addr, 8)?;
-    Ok(u64::from_le_bytes(bytes.as_slice().try_into().unwrap()))
+    // A short read pads with zeros instead of panicking; a backend that
+    // returns fewer than 8 bytes for an 8-byte read is already an error
+    // upstream, so this only guards against a misbehaving backend.
+    let mut buf = [0u8; 8];
+    for (dst, src) in buf.iter_mut().zip(bytes.iter()) {
+        *dst = *src;
+    }
+    Ok(u64::from_le_bytes(buf))
 }

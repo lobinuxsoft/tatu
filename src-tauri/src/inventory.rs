@@ -287,7 +287,10 @@ fn parse_badge_from_page(html: &str, user_level: u32) -> Vec<Badge> {
             name,
             image_url,
             level,
-            xp: xp_per_level[(level - 1) as usize],
+            xp: xp_per_level
+                .get((level - 1) as usize)
+                .copied()
+                .unwrap_or_default(),
             foil: false,
             owned,
         });

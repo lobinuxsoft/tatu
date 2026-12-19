@@ -29,7 +29,7 @@ fn base85_decode(s: &str) -> Vec<u8> {
             value = value * 85 + u64::from(group.get(i).copied().unwrap_or(84));
         }
         let bytes = (value as u32).to_be_bytes();
-        out.extend_from_slice(&bytes[..4 - pad]);
+        out.extend(bytes.iter().take(4 - pad));
     }
     out
 }

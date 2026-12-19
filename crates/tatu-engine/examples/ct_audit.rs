@@ -15,6 +15,14 @@
 //! split into supported (parser already handles) vs unrecognised. The
 //! "unrecognised" column is the work list for the parser extension.
 
+// Developer tool run by hand, not part of the app: a panic here is fine.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
 use std::collections::HashMap;
 use std::env;
 use std::fs;

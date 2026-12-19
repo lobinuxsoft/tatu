@@ -16,3 +16,6 @@ roxmltree = "0.20"
 [[example]]
 name = "ct_audit"
 path = "examples/ct_audit.rs"
+
+[lints]
+workspace = true

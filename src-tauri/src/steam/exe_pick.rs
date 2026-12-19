@@ -173,10 +173,9 @@ fn pick_main_exe(root: &Path, exes: &[(PathBuf, u64)]) -> Option<String> {
     } else {
         filtered
     };
-    let chosen = if pool.len() == 1 {
-        pool[0].0.as_path()
-    } else {
-        pool.iter().max_by_key(|(_, size)| *size)?.0.as_path()
+    let chosen = match pool.as_slice() {
+        [only] => only.0.as_path(),
+        _ => pool.iter().max_by_key(|(_, size)| *size)?.0.as_path(),
     };
     // Relative to `root`, not just the file's own basename — a picked exe
     // several folders deep (the common UE shape) needs its full subpath to

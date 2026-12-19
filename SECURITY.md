@@ -48,7 +48,22 @@ Tatu performs operations that overlap with security-sensitive surfaces:
 - **Steam compatibility tool**: `tatu-launcher` runs under the user's Steam session. It defers to a real Proton specified in `launcher.toml` — never silently substitutes an unverified Proton.
 - **`.CT` import**: `.CT` files are XML and may contain Lua snippets. Tatu's parser does not execute Lua; auto-assembler payloads are parsed to the runtime's typed IR and executed only on user toggle.
 - **Anti-cheat aware**: games with EAC / BattlEye / Vanguard / VAC are detected and refused — Tatu does not attempt bypasses.
-- **Local-only**: Tatu has no network surface beyond Steam's own protocol; no remote-control hooks, no telemetry uploads.
+- **Network use**: Tatu talks to the stores and services a feature needs (Steam, Epic, GOG, SteamGridDB, HowLongToBeat, PCGamingWiki, Android platform-tools from Google) and checks GitHub Releases for its own updates, which are verified against a signing key before they install. It opens no listening ports on the network (the Mono collector's socket is loopback only), has no remote-control hooks and uploads no telemetry.
+
+### Hardening Against Bad Input
+
+A malformed file, server response or message should give an error, never close the app (#381):
+
+- **No panics in app code**: the workspace denies `unwrap`, `expect`, `panic!` and unchecked indexing through Clippy lints (`Cargo.toml`, `clippy.toml`). Tests may still use them. CI runs Clippy over the whole workspace.
+- **Bounded allocation**: sizes and counts read from a file (Epic manifests, `readmem` in cheat tables) can't reserve more memory than the data could hold.
+- **Fuzzing**: `fuzz/` has `cargo-fuzz` targets for the cheat-table script parser, `.CT` import, saved cheat manifests, the Mono collector's wire protocol, Epic's binary manifest and Steam's `localconfig.vdf`. They run locally on nightly, not in CI. Each crash found gets a regression test with the smallest input that triggers it.
+- **Reproducible builds**: `Cargo.lock` is tracked.
+
+### Current Limitations
+
+- Dependencies are not yet checked with `cargo audit` in CI, and GitHub Actions are referenced by version tag rather than pinned commit.
+- The Windows-only code paths (`cfg(windows)`) are built in CI but not linted there.
+- Fuzzing is manual: a regression would only show up when someone runs the targets again.
 
 ### Best Practices for Users
 

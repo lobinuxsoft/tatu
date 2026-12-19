@@ -41,24 +41,41 @@ pub fn fetch_game_achievements(
         Err(e) => return Err(format!("Failed to fetch player achievements: {e}")),
     };
 
-    if player_body["playerstats"]["success"].as_bool() != Some(true) {
-        let err = player_body["playerstats"]["error"]
-            .as_str()
+    if player_body
+        .pointer("/playerstats/success")
+        .and_then(serde_json::Value::as_bool)
+        != Some(true)
+    {
+        let err = player_body
+            .pointer("/playerstats/error")
+            .and_then(serde_json::Value::as_str)
             .unwrap_or("Unknown error");
         return Err(err.to_string());
     }
 
-    let player_achs = player_body["playerstats"]["achievements"]
-        .as_array()
+    let player_achs = player_body
+        .pointer("/playerstats/achievements")
+        .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default();
 
     let mut status_map: std::collections::HashMap<String, (bool, u64)> =
         std::collections::HashMap::new();
     for ach in &player_achs {
-        let name = ach["apiname"].as_str().unwrap_or("").to_string();
-        let achieved = ach["achieved"].as_u64().unwrap_or(0) == 1;
-        let unlock_time = ach["unlocktime"].as_u64().unwrap_or(0);
+        let name = ach
+            .get("apiname")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let achieved = ach
+            .get("achieved")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+            == 1;
+        let unlock_time = ach
+            .get("unlocktime")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
         status_map.insert(name, (achieved, unlock_time));
     }
 
@@ -74,8 +91,9 @@ pub fn fetch_game_achievements(
         .read_json()
         .map_err(|e| format!("Failed to parse achievement schema: {e}"))?;
 
-    let schema_achs = schema_body["game"]["availableGameStats"]["achievements"]
-        .as_array()
+    let schema_achs = schema_body
+        .pointer("/game/availableGameStats/achievements")
+        .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default();
 
@@ -84,7 +102,11 @@ pub fn fetch_game_achievements(
     let mut max_unlock_time: u64 = 0;
 
     for sch in &schema_achs {
-        let api_name = sch["name"].as_str().unwrap_or("").to_string();
+        let api_name = sch
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let (achieved, unlock_time) = status_map.get(&api_name).copied().unwrap_or((false, 0));
 
         if achieved && unlock_time > max_unlock_time {
@@ -93,10 +115,26 @@ pub fn fetch_game_achievements(
 
         achievements.push(Achievement {
             api_name,
-            name: sch["displayName"].as_str().unwrap_or("").to_string(),
-            description: sch["description"].as_str().unwrap_or("").to_string(),
-            icon: sch["icon"].as_str().unwrap_or("").to_string(),
-            icon_gray: sch["icongray"].as_str().unwrap_or("").to_string(),
+            name: sch
+                .get("displayName")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            description: sch
+                .get("description")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            icon: sch
+                .get("icon")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            icon_gray: sch
+                .get("icongray")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             achieved,
             unlock_time,
         });
@@ -132,15 +170,16 @@ pub fn fetch_max_unlock_time(api_key: &str, steam_id: &str, app_id: u64) -> Resu
         Err(e) => return Err(format!("Failed to fetch player achievements: {e}")),
     };
 
-    let achs = body["playerstats"]["achievements"]
-        .as_array()
+    let achs = body
+        .pointer("/playerstats/achievements")
+        .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default();
 
     let max_time = achs
         .iter()
-        .filter(|a| a["achieved"].as_u64() == Some(1))
-        .filter_map(|a| a["unlocktime"].as_u64())
+        .filter(|a| a.get("achieved").and_then(serde_json::Value::as_u64) == Some(1))
+        .filter_map(|a| a.get("unlocktime").and_then(serde_json::Value::as_u64))
         .max()
         .unwrap_or(0);
 

@@ -8,6 +8,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Read the code, nothing more: no job here writes to the repo.
+permissions:
+  contents: read
+
 jobs:
   rust-lint:
     name: Rust Lint
@@ -46,9 +50,11 @@ jobs:
         working-directory: src-tauri
         run: cargo fmt --check --all
 
+      # --workspace: from src-tauri/ alone clippy only lints the app, and the
+      # library crates' panic lints (#381) would go unchecked.
       - name: Run clippy
         working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
   rust-test:
     name: Rust Test

@@ -634,3 +634,49 @@ fn em_fixture_parses_and_resolves_anon_forward() {
         }
     }
 }
+
+/// #381: an anonymous-label jump with a multi-byte character right after it
+/// used to panic (the byte walk sliced the text inside `é`) and mangled any
+/// accented letter on the same line.
+#[test]
+fn anonymous_jump_next_to_accented_text_keeps_it_intact() {
+    // Reaching the end of this without a panic is the regression check.
+    let _ = parse("[ENABLE]\n@@:\njmp @b // salto atrás ñ\n[DISABLE]\n");
+    let out = super::anonymous::replace_word_token("jmp @b // atrás ñ", "@b", "lbl");
+    assert_eq!(out, "jmp lbl // atrás ñ");
+    let out = super::anonymous::replace_word_token("x @bé", "@b", "lbl");
+    assert_eq!(out, "x lblé");
+    let out = super::anonymous::replace_word_token("ñ@bx", "@b", "lbl");
+    assert_eq!(out, "ñ@bx");
+}
+
+/// #381: every malformed call shape returns an error instead of panicking.
+#[test]
+fn malformed_calls_are_errors_not_panics() {
+    for line in [
+        "aobscanmodule(a,b)",
+        "aobscan(a)",
+        "globalalloc(a)",
+        "globalalloc(a,b,c)",
+        "define(a)",
+        "alloc(a)",
+        "alloc(a,1,2,3)",
+    ] {
+        assert!(classify(line).is_err(), "{line} should be rejected");
+    }
+}
+
+/// #381: a `[DISABLE]` header with nothing between it and `[ENABLE]`, or
+/// odd line endings, still splits the sections without slicing past them.
+#[test]
+fn section_split_handles_tight_headers() {
+    for input in [
+        "[ENABLE]\n[DISABLE]",
+        "[ENABLE]\r\n\r\n[DISABLE]\r\n",
+        "[ENABLE]",
+        "[DISABLE]\n[ENABLE]\n",
+        "  [ENABLE]  \n  [DISABLE]",
+    ] {
+        let _ = parse(input);
+    }
+}

@@ -40,7 +40,9 @@ impl FrameworkActor {
     /// Spawn the actor thread and return a handle.
     pub fn spawn() -> Self {
         let (tx, rx) = channel::<ToggleReq>();
-        thread::Builder::new()
+        // If the thread can't start, `rx` is dropped with it and every
+        // toggle gets "framework actor thread is gone" as its error.
+        let spawned = thread::Builder::new()
             .name("framework-runtime".into())
             .spawn(move || {
                 // Owned only by this thread — a (re)launched game re-bootstraps
@@ -50,8 +52,10 @@ impl FrameworkActor {
                     let reply = req.reply.clone();
                     let _ = reply.send(handle_toggle(&mut runtimes, req));
                 }
-            })
-            .expect("spawn framework-runtime thread");
+            });
+        if let Err(e) = spawned {
+            eprintln!("[framework-runtime] could not start its thread: {e}");
+        }
         Self { tx: Mutex::new(tx) }
     }
 
@@ -109,7 +113,7 @@ fn handle_toggle(
 
     let rt = runtimes
         .get(&req.app_id)
-        .expect("runtime present after load");
+        .ok_or("framework runtime missing after load")?;
     let run = if req.on {
         rt.enable(&req.memrec, &req.src)
     } else {

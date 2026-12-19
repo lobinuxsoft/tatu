@@ -2,7 +2,7 @@
 //! locked inside the main one (#187): it can be moved to a second monitor,
 //! resized past the main window's bounds, and kept open next to the list.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -50,7 +50,10 @@ pub async fn open_detail_window(
     source: DetailSource,
 ) -> Result<(), String> {
     let target = DetailTargetValue { app_id, source };
-    *app.state::<DetailTarget>().0.lock().unwrap() = Some(target);
+    *app.state::<DetailTarget>()
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(target);
 
     if let Some(existing) = app.get_webview_window(DETAIL_LABEL) {
         // Tell it to re-render before raising it, so the user never sees the
@@ -78,5 +81,8 @@ pub async fn open_detail_window(
 /// The game the detail window was opened for. Called by that window on boot.
 #[tauri::command]
 pub fn detail_target(app: AppHandle) -> Option<DetailTargetValue> {
-    *app.state::<DetailTarget>().0.lock().unwrap()
+    *app.state::<DetailTarget>()
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }

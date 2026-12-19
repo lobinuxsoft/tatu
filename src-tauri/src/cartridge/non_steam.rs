@@ -154,7 +154,7 @@ fn copy_file_chunked(
         if n == 0 {
             break;
         }
-        writer.write_all(&buf[..n])?;
+        writer.write_all(buf.get(..n).unwrap_or(&buf))?;
         on_progress(n as u64);
     }
     // `fs::copy` also preserves the source's permission bits (its own docs

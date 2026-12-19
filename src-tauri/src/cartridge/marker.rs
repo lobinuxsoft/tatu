@@ -283,13 +283,16 @@ pub fn reorder_apps(mount_point: &Path, order: &[u64]) -> Result<(), String> {
     }
 
     let mut apps = marker.apps;
-    let reordered: Vec<CartridgeApp> = order
-        .iter()
-        .map(|id| {
-            let idx = apps.iter().position(|a| a.app_id == *id).unwrap();
-            apps.remove(idx)
-        })
-        .collect();
+    // A repeated id passes the checks above (same length, every id known)
+    // but runs out of apps to take on its second use; that used to panic
+    // and close TATU (#381). It's the same stale list, so the same refusal.
+    let mut reordered: Vec<CartridgeApp> = Vec::with_capacity(order.len());
+    for id in order {
+        let Some(idx) = apps.iter().position(|a| a.app_id == *id) else {
+            return Err("El orden recibido no coincide con los juegos del cartucho".to_string());
+        };
+        reordered.push(apps.remove(idx));
+    }
 
     let rebuilt = CartridgeMarker::new(reordered, marker.created_at);
     let json = serde_json::to_string_pretty(&rebuilt).map_err(|e| e.to_string())?;
@@ -479,5 +482,21 @@ mod tests {
         assert!(reorder_apps(dir.path(), &[1]).is_err());
         assert!(reorder_apps(dir.path(), &[1, 2, 3]).is_err());
         assert!(reorder_apps(dir.path(), &[1, 3]).is_err());
+    }
+
+    /// #381: a repeated id with the right length used to panic on its
+    /// second use. It's refused, and the cartridge keeps its order.
+    #[test]
+    fn reorder_apps_rejects_a_repeated_id() {
+        let dir = tempfile::tempdir().unwrap();
+        write_marker(dir.path()).unwrap();
+        add_app(dir.path(), app(1, "A")).unwrap();
+        add_app(dir.path(), app(2, "B")).unwrap();
+
+        assert!(reorder_apps(dir.path(), &[1, 1]).is_err());
+
+        let marker = read_marker(dir.path()).expect("marker untouched");
+        let ids: Vec<u64> = marker.apps.iter().map(|a| a.app_id).collect();
+        assert_eq!(ids, vec![1, 2]);
     }
 }

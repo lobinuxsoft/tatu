@@ -44,7 +44,7 @@
 //! foundation for the upcoming debug subsystem.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use nix::sys::ptrace;
 use nix::sys::signal::Signal;
@@ -76,7 +76,7 @@ fn state() -> &'static Mutex<HashMap<Pid, SuspendEntry>> {
 /// `pid` is the owning process; recorded so [`find_paused_thread`]
 /// can filter by process.
 pub fn suspend_thread(pid: Pid, tid: Pid) -> Result<u32, PtraceError> {
-    let mut map = state().lock().expect("suspend state poisoned");
+    let mut map = state().lock().unwrap_or_else(PoisonError::into_inner);
     let prior = map.get(&tid).map(|e| e.count).unwrap_or(0);
 
     if prior == 0 {
@@ -103,7 +103,7 @@ pub fn suspend_thread(pid: Pid, tid: Pid) -> Result<u32, PtraceError> {
 /// -1 there but the higher layers already gate on a real lookup, so
 /// the silent path is the useful behaviour for a library primitive.
 pub fn resume_thread(_pid: Pid, tid: Pid) -> Result<u32, PtraceError> {
-    let mut map = state().lock().expect("suspend state poisoned");
+    let mut map = state().lock().unwrap_or_else(PoisonError::into_inner);
     let count_before = match map.get(&tid) {
         Some(e) => e.count,
         None => return Ok(0),
@@ -126,7 +126,7 @@ pub fn resume_thread(_pid: Pid, tid: Pid) -> Result<u32, PtraceError> {
 /// the debug subsystem uses it to attach to an already-stopped thread
 /// without spending a second SIGSTOP.
 pub fn find_paused_thread(pid: Pid) -> Option<Pid> {
-    let map = state().lock().expect("suspend state poisoned");
+    let map = state().lock().unwrap_or_else(PoisonError::into_inner);
     map.iter()
         .find(|(_, e)| e.pid_owner == pid && e.count > 0)
         .map(|(tid, _)| *tid)
@@ -136,7 +136,7 @@ pub fn find_paused_thread(pid: Pid) -> Option<Pid> {
 pub fn suspend_count(tid: Pid) -> u32 {
     state()
         .lock()
-        .expect("suspend state poisoned")
+        .unwrap_or_else(PoisonError::into_inner)
         .get(&tid)
         .map(|e| e.count)
         .unwrap_or(0)

@@ -422,10 +422,12 @@ impl FrameTracker {
         // they're the newest, so `last` never moves past them.
         let ts: Vec<i64> = rows
             .iter()
-            .map(|r| r[column])
+            .filter_map(|r| r.get(column).copied())
             .filter(|&t| valid_ts(t))
             .collect();
-        let Some(&newest) = ts.last() else { return };
+        let (Some(&oldest), Some(&newest)) = (ts.first(), ts.last()) else {
+            return;
+        };
         let Some(last) = self.last else {
             // First dump of a layer: all history, not frames from this tick.
             self.last = Some(newest);
@@ -435,7 +437,7 @@ impl FrameTracker {
         // Oldest frame in the dump already newer than the last one counted:
         // the ring buffer overflowed and frames were lost in between — never
         // compute a frame time across that gap.
-        let mut prev = if ts[0] > last { None } else { Some(last) };
+        let mut prev = if oldest > last { None } else { Some(last) };
         for &t in ts.iter().filter(|&&t| t > last) {
             if let Some(p) = prev {
                 let ms = (t - p) as f32 / 1e6;
@@ -483,11 +485,11 @@ fn parse_cpu_times(lines: &[&str]) -> Option<CpuTimes> {
         let mut words = line.split_whitespace();
         let Some(name) = words.next() else { continue };
         let v: Vec<u64> = words.filter_map(|w| w.parse().ok()).collect();
-        if v.len() < 5 {
+        let (Some(&idle), Some(&iowait)) = (v.get(3), v.get(4)) else {
             continue;
-        }
+        };
         let total: u64 = v.iter().take(8).sum();
-        let idle = v[3] + v[4]; // idle + iowait
+        let idle = idle + iowait;
         if name == "cpu" {
             all = Some((total, idle));
         } else {
@@ -641,12 +643,12 @@ fn apply_thermal(lines: &[&str], s: &mut Sample) {
         .position(|l| l.contains("Current temperatures from HAL"));
     let scope: &[&str] = match hal_start {
         Some(i) => {
-            let rest = &lines[i + 1..];
+            let rest = lines.get(i + 1..).unwrap_or_default();
             let end = rest
                 .iter()
                 .position(|l| !l.contains("Temperature{"))
                 .unwrap_or(rest.len());
-            &rest[..end]
+            rest.get(..end).unwrap_or(rest)
         }
         None => lines,
     };
@@ -662,8 +664,12 @@ fn apply_thermal(lines: &[&str], s: &mut Sample) {
         ) else {
             continue;
         };
-        if kind < 4 && value.is_finite() && value > -40.0 && value < 150.0 {
-            max[kind] = Some(max[kind].map_or(value, |m| m.max(value)));
+        if value.is_finite()
+            && value > -40.0
+            && value < 150.0
+            && let Some(slot) = max.get_mut(kind)
+        {
+            *slot = Some(slot.map_or(value, |m| m.max(value)));
         }
     }
     s.temp_cpu = max[0];
@@ -685,7 +691,7 @@ fn fps_stats(frame_ms: &[f32]) -> (Option<f32>, Option<f32>) {
         let worst_n = frame_ms.len().div_ceil(100);
         let mut v = frame_ms.to_vec();
         v.select_nth_unstable_by(worst_n - 1, |a, b| b.total_cmp(a));
-        1000.0 / (v[..worst_n].iter().sum::<f32>() / worst_n as f32)
+        1000.0 / (v.iter().take(worst_n).sum::<f32>() / worst_n as f32)
     });
     (Some(1000.0 / mean), low)
 }
@@ -708,8 +714,7 @@ pub fn pacing(frame_ms: &[f32]) -> Option<Pacing> {
     }
     let mut v = frame_ms.to_vec();
     let mid = v.len() / 2;
-    v.select_nth_unstable_by(mid, f32::total_cmp);
-    let median = v[mid];
+    let (_, &mut median, _) = v.select_nth_unstable_by(mid, f32::total_cmp);
     let tolerance = (median * 0.1).max(1.0);
     let within = frame_ms
         .iter()
