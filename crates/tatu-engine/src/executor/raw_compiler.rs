@@ -8,6 +8,10 @@ use crate::backend::{Backend, BackendError};
 
 use super::ExecError;
 
+/// Largest `readmem` copy a table may ask for. Real tables copy a few bytes
+/// of original code; anything near this is a broken or hostile table.
+const READMEM_MAX_LEN: usize = 1 << 20;
+
 /// Compile a raw assembler line to the bytes that should be written at the
 /// current cursor. Supports `db`, `dq`, `nop N`, `readmem(symbol, len)`, plus
 /// the asm subset covered by [`crate::asm::compile_line`] (`jmp`, `call`,
@@ -155,18 +159,25 @@ pub(super) fn readmem_bytes<B: Backend>(
     backend: &mut B,
 ) -> Result<Vec<u8>, ExecError> {
     let parts: Vec<&str> = args.split(',').map(str::trim).collect();
-    if parts.len() != 2 {
+    let [symbol, len] = parts.as_slice() else {
         return Err(ExecError::Unsupported(format!(
             "readmem expects 2 args, got {}",
             parts.len()
         )));
-    }
+    };
     let addr = *symbols
-        .get(parts[0])
-        .ok_or_else(|| ExecError::UnknownSymbol(parts[0].to_string()))?;
-    let len: usize = parts[1]
+        .get(*symbol)
+        .ok_or_else(|| ExecError::UnknownSymbol(symbol.to_string()))?;
+    let len: usize = len
         .parse()
-        .map_err(|_| ExecError::Unsupported(format!("readmem with bad len: {:?}", parts[1])))?;
+        .map_err(|_| ExecError::Unsupported(format!("readmem with bad len: {len:?}")))?;
+    // A table asking for gigabytes would make the read allocate until the
+    // process is killed (#381); real readmem copies are a few bytes.
+    if len > READMEM_MAX_LEN {
+        return Err(ExecError::Unsupported(format!(
+            "readmem len {len} is over the {READMEM_MAX_LEN}-byte limit"
+        )));
+    }
     let bytes = backend
         .read(addr, len)
         .map_err(|e: BackendError| ExecError::Backend(e))?;

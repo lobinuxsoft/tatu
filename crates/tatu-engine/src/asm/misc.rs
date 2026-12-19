@@ -320,13 +320,18 @@ pub(super) fn emit_imul(
     let comma_count = rest.matches(',').count();
     if comma_count == 2 {
         let parts: Vec<&str> = rest.splitn(3, ',').map(str::trim).collect();
-        let dst = parse_register(parts[0]).ok_or_else(|| {
+        let [dst, src, imm] = parts.as_slice() else {
+            return Err(AsmError::Unsupported(format!(
+                "imul {parts:?}: expected 3 operands"
+            )));
+        };
+        let dst = parse_register(dst).ok_or_else(|| {
             AsmError::Unsupported(format!("imul {parts:?}: dst must be a register"))
         })?;
-        let src = parse_register(parts[1]).ok_or_else(|| {
+        let src = parse_register(src).ok_or_else(|| {
             AsmError::Unsupported("imul: middle operand must be a register".to_string())
         })?;
-        let imm = parse_immediate(parts[2], syms).ok_or_else(|| {
+        let imm = parse_immediate(imm, syms).ok_or_else(|| {
             AsmError::Unsupported("imul: 3rd operand must be an immediate".to_string())
         })?;
         match (dst, src) {

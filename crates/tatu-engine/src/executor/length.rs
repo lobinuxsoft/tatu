@@ -50,10 +50,10 @@ pub(super) fn estimate_raw_length(
         .and_then(|s| s.strip_suffix(')'))
     {
         let parts: Vec<&str> = args.split(',').map(str::trim).collect();
-        if parts.len() == 2 {
-            return parts[1].parse::<usize>().ok();
-        }
-        return None;
+        return match parts.as_slice() {
+            [_, len] => len.parse::<usize>().ok(),
+            _ => None,
+        };
     }
 
     // Asm line: speculatively compile with the REAL cursor as the base

@@ -256,8 +256,9 @@ fn find_block_header(input: &str, tag: &str) -> Option<usize> {
             // Offset just past the needle (section_after backs up by
             // needle.len() to find the header start). `find` locates it past
             // any leading whitespace on the header line.
-            let needle_start = pos + line.find(&needle).expect("line contains needle");
-            return Some(needle_start + needle.len());
+            if let Some(offset) = line.find(&needle) {
+                return Some(pos + offset + needle.len());
+            }
         }
         pos += line.len();
     }
@@ -268,15 +269,15 @@ fn section_after(input: &str, start: usize, end: Option<usize>) -> &str {
     let bytes = input.as_bytes();
     // start is just past `[ENABLE]`/`[DISABLE]` — skip the following newline.
     let mut s = start;
-    while s < bytes.len() && (bytes[s] == b'\r' || bytes[s] == b'\n') {
+    while matches!(bytes.get(s), Some(b'\r' | b'\n')) {
         s += 1;
     }
     let e = match end {
         // `end` points past `[DISABLE]`, so back up to the start of that line.
-        Some(e) => e - b"[DISABLE]".len(),
+        Some(e) => e.saturating_sub(b"[DISABLE]".len()),
         None => bytes.len(),
     };
-    &input[s..e]
+    input.get(s..e).unwrap_or_default()
 }
 
 fn parse_section(section: &str) -> Result<Vec<Statement>, ParseError> {
@@ -361,16 +362,16 @@ fn classify(line: &str) -> Result<Statement, ParseError> {
 
 fn parse_aobscanmodule(args: &str) -> Result<Statement, ParseError> {
     let parts: Vec<&str> = args.splitn(3, ',').map(str::trim).collect();
-    if parts.len() != 3 {
+    let [symbol, scope, pattern] = parts.as_slice() else {
         return Err(ParseError::BadCall {
             fn_name: "aobscanmodule".into(),
             detail: format!("expected 3 args, got {}", parts.len()),
         });
-    }
+    };
     Ok(Statement::AobScanModule {
-        symbol: parts[0].to_string(),
-        scope: parts[1].to_string(),
-        pattern: parts[2].to_string(),
+        symbol: symbol.to_string(),
+        scope: scope.to_string(),
+        pattern: pattern.to_string(),
     })
 }
 
@@ -381,15 +382,15 @@ fn parse_aobscanmodule(args: &str) -> Result<Statement, ParseError> {
 /// scans all readable regions either way (see `engine::scan_unique`).
 fn parse_aobscan_global(args: &str) -> Result<Statement, ParseError> {
     let parts: Vec<&str> = args.splitn(2, ',').map(str::trim).collect();
-    if parts.len() != 2 {
+    let [symbol, pattern] = parts.as_slice() else {
         return Err(ParseError::BadCall {
             fn_name: "aobscan".into(),
             detail: format!("expected 2 args, got {}", parts.len()),
         });
-    }
+    };
     Ok(Statement::AobScan {
-        symbol: parts[0].to_string(),
-        pattern: parts[1].to_string(),
+        symbol: symbol.to_string(),
+        pattern: pattern.to_string(),
     })
 }
 
@@ -438,24 +439,24 @@ fn parse_name_list(args: &str, fn_name: &str) -> Result<NameList, ParseError> {
 
 fn parse_globalalloc(args: &str) -> Result<Statement, ParseError> {
     let parts: Vec<&str> = args.split(',').map(str::trim).collect();
-    if parts.len() != 2 {
+    let [symbol, size] = parts.as_slice() else {
         return Err(ParseError::BadCall {
             fn_name: "globalalloc".into(),
             detail: format!("expected 2 args, got {}", parts.len()),
         });
-    }
-    if !is_identifier(parts[0]) {
+    };
+    if !is_identifier(symbol) {
         return Err(ParseError::BadCall {
             fn_name: "globalalloc".into(),
-            detail: format!("invalid identifier {:?}", parts[0]),
+            detail: format!("invalid identifier {symbol:?}"),
         });
     }
-    let size = parse_size(parts[1]).ok_or_else(|| ParseError::BadCall {
+    let size = parse_size(size).ok_or_else(|| ParseError::BadCall {
         fn_name: "globalalloc".into(),
-        detail: format!("invalid size {:?}", parts[1]),
+        detail: format!("invalid size {size:?}"),
     })?;
     Ok(Statement::GlobalAlloc {
-        symbol: parts[0].to_string(),
+        symbol: symbol.to_string(),
         size,
     })
 }
@@ -466,27 +467,27 @@ fn parse_globalalloc(args: &str) -> Result<Statement, ParseError> {
 /// time inside the executor / `asm` layer.
 fn parse_define(args: &str) -> Result<Statement, ParseError> {
     let parts: Vec<&str> = args.splitn(2, ',').map(str::trim).collect();
-    if parts.len() != 2 {
+    let [name, value] = parts.as_slice() else {
         return Err(ParseError::BadCall {
             fn_name: "define".into(),
             detail: format!("expected 2 args, got {}", parts.len()),
         });
-    }
-    if !is_identifier(parts[0]) {
+    };
+    if !is_identifier(name) {
         return Err(ParseError::BadCall {
             fn_name: "define".into(),
-            detail: format!("invalid identifier {:?}", parts[0]),
+            detail: format!("invalid identifier {name:?}"),
         });
     }
-    if parts[1].is_empty() {
+    if value.is_empty() {
         return Err(ParseError::BadCall {
             fn_name: "define".into(),
             detail: "empty value".into(),
         });
     }
     Ok(Statement::Define {
-        name: parts[0].to_string(),
-        value: parts[1].to_string(),
+        name: name.to_string(),
+        value: value.to_string(),
     })
 }
 
@@ -506,24 +507,26 @@ fn parse_reassemble(args: &str) -> Result<Statement, ParseError> {
 
 fn parse_alloc(args: &str) -> Result<Statement, ParseError> {
     let parts: Vec<&str> = args.split(',').map(str::trim).collect();
-    if !(parts.len() == 2 || parts.len() == 3) {
-        return Err(ParseError::BadCall {
-            fn_name: "alloc".into(),
-            detail: format!("expected 2 or 3 args, got {}", parts.len()),
-        });
-    }
-    let symbol = parts[0];
+    let (symbol, size, near) = match parts.as_slice() {
+        [symbol, size] => (*symbol, *size, None),
+        [symbol, size, near] => (*symbol, *size, Some(near.to_string())),
+        _ => {
+            return Err(ParseError::BadCall {
+                fn_name: "alloc".into(),
+                detail: format!("expected 2 or 3 args, got {}", parts.len()),
+            });
+        }
+    };
     if !is_identifier(symbol) {
         return Err(ParseError::BadCall {
             fn_name: "alloc".into(),
             detail: format!("invalid identifier {symbol:?}"),
         });
     }
-    let size = parse_size(parts[1]).ok_or_else(|| ParseError::BadCall {
+    let size = parse_size(size).ok_or_else(|| ParseError::BadCall {
         fn_name: "alloc".into(),
-        detail: format!("invalid size {:?}", parts[1]),
+        detail: format!("invalid size {size:?}"),
     })?;
-    let near = parts.get(2).map(|s| s.to_string());
     Ok(Statement::Alloc {
         symbol: symbol.to_string(),
         size,

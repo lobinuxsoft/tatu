@@ -67,7 +67,7 @@ pub(crate) fn hash_all(
             if n == 0 {
                 break;
             }
-            hasher.update(&buf[..n]);
+            hasher.update(buf.get(..n).unwrap_or(&buf));
             hashed.fetch_add(n as u64, Ordering::Relaxed);
         }
         digests.insert(file.rel.clone(), format!("{:x}", hasher.finalize()));

@@ -114,7 +114,7 @@ fn rdna_from_name(name: &str) -> Option<u8> {
         _ => None,
     };
     for (i, token) in tokens.iter().enumerate() {
-        let previous = i.checked_sub(1).map(|p| tokens[p]);
+        let previous = i.checked_sub(1).and_then(|p| tokens.get(p)).copied();
         let prefix = token.len()
             - token
                 .trim_start_matches(|c: char| c.is_ascii_alphabetic())

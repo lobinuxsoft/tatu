@@ -170,24 +170,20 @@ pub fn write_bytes_attached(pid: Pid, addr: u64, data: &[u8]) -> Result<(), Runt
 
 fn pokedata_chunks(pid: Pid, addr: u64, data: &[u8]) -> Result<(), RuntimeError> {
     let word_size = std::mem::size_of::<usize>();
-    let mut offset = 0;
-    while offset < data.len() {
-        let word_addr = addr + offset as u64;
-        let remaining = data.len() - offset;
-        let word = if remaining >= word_size {
-            let mut bytes = [0u8; 8];
-            bytes[..word_size].copy_from_slice(&data[offset..offset + word_size]);
-            i64::from_le_bytes(bytes)
+    let mut word_addr = addr;
+    for chunk in data.chunks(word_size) {
+        let mut bytes = if chunk.len() == word_size {
+            [0u8; 8]
         } else {
             // Tail: read current word, merge new bytes into the leading
             // positions, write back so we don't clobber adjacent code.
-            let current = ptrace::read(pid, word_addr as AddressType)?;
-            let mut bytes = current.to_le_bytes();
-            bytes[..remaining].copy_from_slice(&data[offset..]);
-            i64::from_le_bytes(bytes)
+            ptrace::read(pid, word_addr as AddressType)?.to_le_bytes()
         };
-        ptrace::write(pid, word_addr as AddressType, word)?;
-        offset += word_size.min(remaining);
+        for (dst, src) in bytes.iter_mut().zip(chunk) {
+            *dst = *src;
+        }
+        ptrace::write(pid, word_addr as AddressType, i64::from_le_bytes(bytes))?;
+        word_addr = word_addr.wrapping_add(word_size as u64);
     }
     Ok(())
 }

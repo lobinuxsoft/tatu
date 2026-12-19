@@ -33,7 +33,7 @@ pub mod queue;
 use std::collections::HashMap;
 use std::mem::offset_of;
 use std::os::raw::c_void;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nix::libc::{self, PTRACE_POKEUSER};
@@ -172,7 +172,7 @@ impl Debugger {
     pub fn thread_ids(&self) -> Vec<Pid> {
         self.threads
             .lock()
-            .expect("threads poisoned")
+            .unwrap_or_else(PoisonError::into_inner)
             .keys()
             .copied()
             .collect()
@@ -201,7 +201,7 @@ impl Debugger {
         if !self
             .threads
             .lock()
-            .expect("threads poisoned")
+            .unwrap_or_else(PoisonError::into_inner)
             .contains_key(&tid)
         {
             return Err(DebugError::UnknownThread(tid));
@@ -241,7 +241,7 @@ impl Debugger {
         if !self
             .threads
             .lock()
-            .expect("threads poisoned")
+            .unwrap_or_else(PoisonError::into_inner)
             .contains_key(&tid)
         {
             return Err(DebugError::UnknownThread(tid));
@@ -319,7 +319,7 @@ impl Debugger {
         if ev.kind.is_virtual() {
             return;
         }
-        let mut map = self.threads.lock().expect("threads poisoned");
+        let mut map = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(state) = map.get_mut(&ev.tid) {
             state.is_paused = true;
         }
@@ -346,7 +346,7 @@ impl Debugger {
         };
         ptrace::cont(tid, signal_to_deliver)
             .map_err(|e| DebugError::Ptrace(PtraceError::Errno(e)))?;
-        let mut map = self.threads.lock().expect("threads poisoned");
+        let mut map = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(state) = map.get_mut(&tid) {
             state.is_paused = false;
         }
@@ -396,7 +396,7 @@ impl Debugger {
         // have stopped it via wait_for_event before calling.
         self.threads
             .lock()
-            .expect("threads poisoned")
+            .unwrap_or_else(PoisonError::into_inner)
             .keys()
             .next()
             .copied()

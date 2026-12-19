@@ -23,3 +23,6 @@ minisign-verify = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints]
+workspace = true

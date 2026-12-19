@@ -87,12 +87,17 @@ impl Pattern {
 
         match self.first_literal_idx {
             Some(literal_idx) => {
-                let literal_byte = self.bytes[literal_idx];
+                let Some(&literal_byte) = self.bytes.get(literal_idx) else {
+                    return out;
+                };
                 let search_end = haystack
                     .len()
                     .saturating_sub(self.bytes.len() - literal_idx);
+                let Some(window) = haystack.get(literal_idx..=search_end) else {
+                    return out;
+                };
                 let needle = [literal_byte];
-                for hit in memmem::find_iter(&haystack[literal_idx..=search_end], &needle) {
+                for hit in memmem::find_iter(window, &needle) {
                     if self.matches_at(haystack, hit) {
                         out.push(hit);
                     }
@@ -108,15 +113,13 @@ impl Pattern {
     }
 
     fn matches_at(&self, haystack: &[u8], start: usize) -> bool {
-        if start + self.bytes.len() > haystack.len() {
+        let Some(window) = haystack.get(start..start.saturating_add(self.bytes.len())) else {
             return false;
-        }
-        for (i, (&literal, &is_literal)) in self.bytes.iter().zip(self.mask.iter()).enumerate() {
-            if is_literal && haystack[start + i] != literal {
-                return false;
-            }
-        }
-        true
+        };
+        window
+            .iter()
+            .zip(self.bytes.iter().zip(self.mask.iter()))
+            .all(|(&byte, (&literal, &is_literal))| !is_literal || byte == literal)
     }
 }
 

@@ -85,7 +85,7 @@ fn extract(zip: &[u8], dir: &Path) -> Result<PathBuf, AndroidError> {
                 .map_err(|e| write_err(&path, e))?;
         }
     }
-    Ok(dir.join(FILES[0]))
+    Ok(dir.join(FILES.first().copied().unwrap_or("adb")))
 }
 
 fn write_err(path: &Path, e: std::io::Error) -> AndroidError {

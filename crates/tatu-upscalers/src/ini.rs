@@ -51,7 +51,9 @@ pub fn codes_for_key(text: &str, key: &str) -> Vec<IniOption> {
     else {
         return Vec::new();
     };
-    let comments = lines[..at]
+    let comments = lines
+        .get(..at)
+        .unwrap_or_default()
         .iter()
         .rev()
         .take_while(|l| l.trim_start().starts_with(';'))

@@ -146,12 +146,12 @@ pub fn fixed_entry(text: &str, appimage: &Path) -> Fix {
     let Some(start) = lines.iter().position(|l| l.trim() == GROUP) else {
         return Fix::NotOurs;
     };
-    let end = lines[start + 1..]
+    let (head, after) = lines.split_at(start + 1);
+    let end = after
         .iter()
         .position(|l| l.trim_start().starts_with('['))
-        .map_or(lines.len(), |i| start + 1 + i);
-
-    let group = &lines[start + 1..end];
+        .unwrap_or(after.len());
+    let (group, tail) = after.split_at(end);
     let Some(exec) = group.iter().find_map(|l| value_of(l, "Exec")) else {
         return Fix::NotOurs;
     };
@@ -171,9 +171,9 @@ pub fn fixed_entry(text: &str, appimage: &Path) -> Fix {
     if !changed {
         return Fix::Unchanged;
     }
-    let mut out: Vec<String> = lines[..=start].to_vec();
+    let mut out: Vec<String> = head.to_vec();
     out.extend(group);
-    out.extend(lines[end..].iter().cloned());
+    out.extend(tail.iter().cloned());
     let mut fixed = out.join("\n");
     if text.ends_with('\n') {
         fixed.push('\n');
@@ -199,11 +199,11 @@ fn ours_or_broken(icon: &str) -> bool {
 /// whether anything changed.
 fn set_key(group: &mut Vec<String>, key: &str, value: &str) -> bool {
     let wanted = format!("{key}={value}");
-    if let Some(i) = group.iter().position(|l| value_of(l, key).is_some()) {
-        if value_of(&group[i], key) == Some(value) {
+    if let Some(line) = group.iter_mut().find(|l| value_of(l, key).is_some()) {
+        if value_of(line, key) == Some(value) {
             return false;
         }
-        group[i] = wanted;
+        *line = wanted;
         return true;
     }
     let at = group

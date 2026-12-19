@@ -65,7 +65,7 @@ pub fn read_via_ptrace(tid: Pid, addr: u64, len: usize) -> Result<Vec<u8>, Ptrac
         let word_ptr = (addr + offset as u64) as *mut c_void;
         let word = safe_ptrace(PTRACE_PEEKDATA, tid, word_ptr, std::ptr::null_mut())?;
         let bytes = (word as usize).to_ne_bytes();
-        out.extend_from_slice(&bytes[..len - offset]);
+        out.extend(bytes.iter().take(len - offset));
     }
     Ok(out)
 }
@@ -77,26 +77,29 @@ pub fn read_via_ptrace(tid: Pid, addr: u64, len: usize) -> Result<Vec<u8>, Ptrac
 pub fn write_via_ptrace(tid: Pid, addr: u64, buffer: &[u8]) -> Result<usize, PtraceError> {
     let mut written = 0usize;
     let mut offset = 0usize;
-    let len = buffer.len();
-    while offset + WORD <= len {
-        let mut bytes = [0u8; WORD];
-        bytes.copy_from_slice(&buffer[offset..offset + WORD]);
+    let mut words = buffer.chunks_exact(WORD);
+    for chunk in &mut words {
+        let Ok(bytes) = <[u8; WORD]>::try_from(chunk) else {
+            break;
+        };
         let word = usize::from_ne_bytes(bytes) as i64;
         let word_ptr = (addr + offset as u64) as *mut c_void;
         safe_ptrace(PTRACE_POKEDATA, tid, word_ptr, word as *mut c_void)?;
         offset += WORD;
         written += WORD;
     }
-    if offset < len {
+    let tail = words.remainder();
+    if !tail.is_empty() {
         // Tail: PEEK old long, merge new tail bytes on top, POKE back.
         let word_ptr = (addr + offset as u64) as *mut c_void;
         let old = safe_ptrace(PTRACE_PEEKDATA, tid, word_ptr, std::ptr::null_mut())?;
         let mut merged = (old as usize).to_ne_bytes();
-        let tail = len - offset;
-        merged[..tail].copy_from_slice(&buffer[offset..]);
+        for (dst, src) in merged.iter_mut().zip(tail) {
+            *dst = *src;
+        }
         let new_word = usize::from_ne_bytes(merged) as i64;
         safe_ptrace(PTRACE_POKEDATA, tid, word_ptr, new_word as *mut c_void)?;
-        written += tail;
+        written += tail.len();
     }
     Ok(written)
 }

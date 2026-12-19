@@ -1,0 +1,6 @@
+# Tests may panic on purpose: a failed unwrap is how a test reports a broken
+# fixture. Production code must turn bad input into an error instead (#381).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

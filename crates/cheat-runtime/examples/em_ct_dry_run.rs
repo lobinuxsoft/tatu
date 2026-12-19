@@ -1,6 +1,14 @@
 //! Convert the user's actual EM .CT and print a manifest summary. Read-only;
 //! no files are written. Used as a sanity check before wiring the auto-import
 //! into the Tauri startup path.
+
+// Developer tool run by hand, not part of the app: a panic here is fine.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 use std::path::PathBuf;
 
 fn main() {
