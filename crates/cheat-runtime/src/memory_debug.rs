@@ -77,18 +77,14 @@ pub fn read_via_ptrace(tid: Pid, addr: u64, len: usize) -> Result<Vec<u8>, Ptrac
 pub fn write_via_ptrace(tid: Pid, addr: u64, buffer: &[u8]) -> Result<usize, PtraceError> {
     let mut written = 0usize;
     let mut offset = 0usize;
-    let mut words = buffer.chunks_exact(WORD);
-    for chunk in &mut words {
-        let Ok(bytes) = <[u8; WORD]>::try_from(chunk) else {
-            break;
-        };
+    let (words, tail) = buffer.as_chunks::<WORD>();
+    for &bytes in words {
         let word = usize::from_ne_bytes(bytes) as i64;
         let word_ptr = (addr + offset as u64) as *mut c_void;
         safe_ptrace(PTRACE_POKEDATA, tid, word_ptr, word as *mut c_void)?;
         offset += WORD;
         written += WORD;
     }
-    let tail = words.remainder();
     if !tail.is_empty() {
         // Tail: PEEK old long, merge new tail bytes on top, POKE back.
         let word_ptr = (addr + offset as u64) as *mut c_void;
