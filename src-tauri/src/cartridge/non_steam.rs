@@ -181,6 +181,7 @@ mod tests {
             start_dir: start_dir.to_string_lossy().into_owned(),
             steam_app_id: None,
             install_root_override: None,
+            meta: Default::default(),
         }
     }
 

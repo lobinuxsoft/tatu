@@ -14,6 +14,7 @@ mod gog_download;
 mod hltb;
 mod installed;
 mod inventory;
+mod non_steam_lookup;
 mod pc;
 mod shortcuts;
 mod state;
@@ -117,6 +118,8 @@ macro_rules! tracker_handler {
             commands::non_steam_cmd::set_non_steam_appid,
             commands::non_steam_cmd::get_non_steam_preview,
             commands::non_steam_cmd::set_non_steam_install_root,
+            commands::non_steam_cmd::lookup_non_steam_data,
+            commands::non_steam_cmd::set_non_steam_meta,
             commands::non_steam_cmd::pick_non_steam_folder,
             commands::artwork_cmd::get_artwork,
             commands::artwork_cmd::set_artwork,

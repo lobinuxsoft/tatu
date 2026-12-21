@@ -19,6 +19,7 @@ export function renderSimpleGameList({
   subtitleOf,
   imgUrlOf,
   tagsOf,
+  extraTagsHtmlOf,
   rightColumnOf,
   rightColumnHeader = "Horas",
 }) {
@@ -44,8 +45,10 @@ export function renderSimpleGameList({
     const img = imgUrl ? `<img src="${esc(imgUrl)}" loading="lazy">` : "";
     const right = rightColumnOf ? rightColumnOf(g) : "—";
     const tagList = tagsOf ? tagsOf(g) : [];
-    const tags = tagList.length
-      ? `<div class="tags">${tagList.map(t => `<span class="tag tag-genre">${esc(t)}</span>`).join("")}</div>`
+    // Already-built, already-escaped tag markup (e.g. HowLongToBeat pills).
+    const extraTags = extraTagsHtmlOf ? extraTagsHtmlOf(g) : "";
+    const tags = tagList.length || extraTags
+      ? `<div class="tags">${tagList.map(t => `<span class="tag tag-genre">${esc(t)}</span>`).join("")}${extraTags}</div>`
       : "";
     rows += `<tr class="${chk ? "done" : ""}"><td><input type="checkbox" data-id="${g.id}" data-list="${listKey}" ${chk ? "checked" : ""}></td><td><div class="game-cell"><span class="gn">${img}${esc(g.name)}</span>${sub}${tags}</div></td><td>${right}</td></tr>`;
   });

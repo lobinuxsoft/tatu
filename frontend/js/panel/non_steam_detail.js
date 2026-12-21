@@ -4,6 +4,7 @@ import { openNonSteamCartridgeModal } from "../modals/non_steam_cartridge.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
 import { gameNativeTabHtml, installGameNativeTab } from "./gamenative_tab.js";
 import { pcTabHtml, installPcTab } from "./pc_tab.js";
+import { metaFormHtml, installMetaForm } from "./non_steam_meta.js";
 import {
   detailHeaderShell,
   headerImg,
@@ -28,6 +29,7 @@ export function renderNonSteamDetail(game) {
     appIdRow(game) +
     infoRow("Ejecutable", esc(game.exe)) +
     installRootRow(game) +
+    metaFormHtml(game) +
     `<div id="dpNsPreview"></div>`;
 
   document.getElementById("detailContent").innerHTML =
@@ -45,10 +47,17 @@ export function renderNonSteamDetail(game) {
   installPcTab("non_steam", game.id);
   installAppIdHandlers(game);
   installInstallRootHandlers(game);
+  installMetaForm(game, {
+    onAppIdSaved: steamAppId => {
+      const previewEl = document.getElementById("dpNsPreview");
+      if (previewEl) previewEl.innerHTML = "";
+      if (steamAppId) loadPreview(steamAppId, game);
+    },
+  });
 
   getCurrentWindow().setTitle(game.name + " — Tatu").catch(() => {});
 
-  if (game.steam_app_id) loadPreview(game.steam_app_id);
+  if (game.steam_app_id) loadPreview(game.steam_app_id, game);
 }
 
 function appIdRow(game) {
@@ -126,14 +135,16 @@ function installAppIdHandlers(game) {
       msgEl.innerHTML = "";
       const previewEl = document.getElementById("dpNsPreview");
       if (previewEl) previewEl.innerHTML = "";
-      if (steamAppId) loadPreview(steamAppId);
+      if (steamAppId) loadPreview(steamAppId, game);
     } catch (e) {
       msgEl.innerHTML = `<div class="detail-info-row" style="color:var(--danger)">No pude guardar: ${esc(String(e))}</div>`;
     }
   };
 }
 
-function loadPreview(steamAppId) {
+// The saved description (#186) already shows in the form above, so the
+// preview only repeats Steam's own when the user has saved none.
+function loadPreview(steamAppId, game) {
   const el = document.getElementById("dpNsPreview");
   if (!el) return;
   el.innerHTML = loadingPlaceholder("Buscando en Steam / SteamGridDB...");
@@ -152,7 +163,8 @@ function loadPreview(steamAppId) {
       if (preview.name) {
         html += `<div class="detail-info-row"><span class="detail-info-label">Steam dice</span><span class="detail-info-value">${esc(preview.name)}</span></div>`;
       }
-      if (preview.description) {
+      const hasOwnDescription = !!(game && game.meta && game.meta.description);
+      if (preview.description && !hasOwnDescription) {
         html += `<div class="detail-desc" style="white-space:pre-wrap;">${esc(preview.description)}</div>`;
       }
       if (preview.screenshot_urls && preview.screenshot_urls.length) {

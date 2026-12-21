@@ -8,7 +8,7 @@ const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/201001
 /// Auth token TTL: 10 minutes.
 const AUTH_TTL_SECS: u64 = 600;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HltbResult {
     pub game_id: u64,
     pub game_name: String,
