@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::shortcuts::ArtworkSelection;
+
 #[derive(Debug, Deserialize)]
 struct GridsResponse {
     success: bool,
@@ -16,6 +18,12 @@ struct GridsResponse {
 #[derive(Debug, Deserialize)]
 struct GridImage {
     url: String,
+    /// Only read by the GOG auto-pick (#209), to tell a portrait capsule
+    /// from a wide banner inside one `/grids/...` response.
+    #[serde(default)]
+    width: u32,
+    #[serde(default)]
+    height: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -111,16 +119,23 @@ fn fetch_cartridge_art_sync(api_key: &str, mount_point: &Path, app_id: u64) -> R
     save_first_grid_image(&agent, mount_point, app_id, grids)
 }
 
-/// Same SteamGridDB cover art cache as `fetch_cartridge_art`, for a GOG
-/// game (#243 follow-up, live-reported: the launcher showed a blank card
-/// for a downloaded GOG game while every Steam entry next to it had real
-/// art). Tries `find_steam_appid_by_title` first and reuses the exact same
-/// `/grids/steam/{id}` lookup Steam apps get if a confirmed Steam match
+/// SteamGridDB art for a GOG game, every slot a Steam shortcut can show
+/// (#209): portrait capsule, wide banner, hero, logo, plus the icon (cached
+/// for a later shortcut-icon step, not applied by the launcher yet). A GOG
+/// game never gets a real Steam library entry, only the Non-Steam shortcut
+/// the launcher creates — with the old portrait-only auto-pick that
+/// shortcut showed an empty banner, hero and logo in Steam unless the user
+/// had picked art by hand. Tries `find_steam_appid_by_title` first and uses
+/// SteamGridDB's `/<kind>/steam/{id}` lookups when a confirmed Steam match
 /// exists — real per-appid art beats a fuzzy title search. Only falls back
 /// to SteamGridDB's own `/search/autocomplete` (first result trusted, same
 /// "good enough without a confirmed exact match" level
 /// `drm::gog::confirmed_on_gog` already accepts elsewhere in this
-/// codebase) when no Steam listing was found at all.
+/// codebase) and `/<kind>/game/{id}` when no Steam listing was found.
+///
+/// Static picks only: an animated one can run tens of MB per slot, and the
+/// launcher's own card can't decode it anyway. A manual pick (#328) still
+/// wins over all of this — see `commands::fetch_gog_cartridge_art`.
 pub async fn fetch_gog_cartridge_art(
     api_key: String,
     mount_point: PathBuf,
@@ -134,6 +149,27 @@ pub async fn fetch_gog_cartridge_art(
     .map_err(|e| format!("Task error: {e}"))?
 }
 
+/// Where a GOG game's art lives on SteamGridDB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SgdbTarget {
+    /// A confirmed Steam listing — `/<kind>/steam/{appid}`.
+    Steam(u64),
+    /// SteamGridDB's own game id from a title search — `/<kind>/game/{id}`.
+    Game(u64),
+}
+
+impl SgdbTarget {
+    fn url(self, kind: &str) -> String {
+        let (platform, id) = match self {
+            SgdbTarget::Steam(id) => ("steam", id),
+            SgdbTarget::Game(id) => ("game", id),
+        };
+        format!(
+            "https://www.steamgriddb.com/api/v2/{kind}/{platform}/{id}?types=static&nsfw=false&humor=false"
+        )
+    }
+}
+
 fn fetch_gog_cartridge_art_sync(
     api_key: &str,
     mount_point: &Path,
@@ -145,10 +181,8 @@ fn fetch_gog_cartridge_art_sync(
     }
     let agent = new_steamgriddb_agent();
 
-    let grids_url = match find_steam_appid_by_title(&agent, title) {
-        Some(steam_app_id) => {
-            format!("https://www.steamgriddb.com/api/v2/grids/steam/{steam_app_id}")
-        }
+    let target = match find_steam_appid_by_title(&agent, title) {
+        Some(steam_app_id) => SgdbTarget::Steam(steam_app_id),
         None => {
             let search: SteamGridDbSearch = agent
                 .get(format!(
@@ -167,23 +201,96 @@ fn fetch_gog_cartridge_art_sync(
             let Some(matched) = search.data.first() else {
                 return Ok(());
             };
-            format!(
-                "https://www.steamgriddb.com/api/v2/grids/game/{}",
-                matched.id
-            )
+            SgdbTarget::Game(matched.id)
         }
     };
 
-    let grids: GridsResponse = agent
-        .get(&grids_url)
+    // The grids call decides whether there's anything at all (same as the
+    // old portrait-only pick); hero/logo/icon are extras — one of them
+    // failing still leaves the rest worth writing.
+    let grids = fetch_sgdb_images(&agent, api_key, &target.url("grids"))?;
+    let mut errors = Vec::new();
+    let mut extra = |kind: &str| -> Vec<GridImage> {
+        fetch_sgdb_images(&agent, api_key, &target.url(kind)).unwrap_or_else(|e| {
+            errors.push(e);
+            Vec::new()
+        })
+    };
+    let heroes = extra("heroes");
+    let logos = extra("logos");
+    let icons = extra("icons");
+
+    let mut selection = pick_auto_artwork(&grids, &heroes, &logos, &icons);
+    if let SgdbTarget::Game(id) = target {
+        selection.griddb_game_id = i32::try_from(id).unwrap_or(0);
+    }
+    if selection.is_empty() {
+        return Ok(());
+    }
+
+    let dir = mount_point.join("assets").join(app_id.to_string());
+    errors.extend(super::artwork_search::save_selected_artwork_sync(
+        &dir, api_key, &selection,
+    ));
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+fn fetch_sgdb_images(
+    agent: &ureq::Agent,
+    api_key: &str,
+    url: &str,
+) -> Result<Vec<GridImage>, String> {
+    let response: GridsResponse = agent
+        .get(url)
         .header("Authorization", &format!("Bearer {api_key}"))
         .call()
         .map_err(|e| format!("SteamGridDB request failed: {e}"))?
         .into_body()
         .read_json()
         .map_err(|e| format!("SteamGridDB response parse failed: {e}"))?;
+    if !response.success {
+        return Err("SteamGridDB reported an unsuccessful request".to_string());
+    }
+    Ok(response.data)
+}
 
-    save_first_grid_image(&agent, mount_point, app_id, grids)
+/// First result of each kind, in SteamGridDB's own ranking. `/grids` mixes
+/// both orientations in one list (same split capydeploy's capsule/wide tabs
+/// do client-side): the portrait slot takes the first taller-than-wide
+/// image, the banner slot the first wider-than-tall one. With no portrait
+/// at all the first grid of any shape still fills `grid` — the launcher's
+/// own card then shows something, same as the old single-grid auto-pick.
+fn pick_auto_artwork(
+    grids: &[GridImage],
+    heroes: &[GridImage],
+    logos: &[GridImage],
+    icons: &[GridImage],
+) -> ArtworkSelection {
+    let first_url =
+        |images: &[GridImage]| images.first().map(|i| i.url.clone()).unwrap_or_default();
+    let grid_portrait = grids
+        .iter()
+        .find(|g| g.height > g.width)
+        .or_else(|| grids.first())
+        .map(|g| g.url.clone())
+        .unwrap_or_default();
+    let grid_landscape = grids
+        .iter()
+        .find(|g| g.width > g.height && g.url != grid_portrait)
+        .map(|g| g.url.clone())
+        .unwrap_or_default();
+    ArtworkSelection {
+        griddb_game_id: 0,
+        grid_portrait,
+        grid_landscape,
+        hero: first_url(heroes),
+        logo: first_url(logos),
+        icon: first_url(icons),
+    }
 }
 
 fn new_steamgriddb_agent() -> ureq::Agent {
@@ -751,6 +858,67 @@ fn extension_of(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn img(url: &str, width: u32, height: u32) -> GridImage {
+        GridImage {
+            url: url.to_string(),
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn gog_auto_pick_splits_portrait_and_banner_from_one_grid_list() {
+        let grids = [
+            img("wide.png", 920, 430),
+            img("tall.png", 600, 900),
+            img("wide2.png", 460, 215),
+        ];
+        let sel = pick_auto_artwork(
+            &grids,
+            &[img("hero.png", 1920, 620)],
+            &[img("logo.png", 800, 300)],
+            &[img("icon.png", 256, 256)],
+        );
+        assert_eq!(sel.grid_portrait, "tall.png");
+        assert_eq!(sel.grid_landscape, "wide.png");
+        assert_eq!(sel.hero, "hero.png");
+        assert_eq!(sel.logo, "logo.png");
+        assert_eq!(sel.icon, "icon.png");
+    }
+
+    #[test]
+    fn gog_auto_pick_without_a_portrait_keeps_the_first_grid_for_the_card() {
+        let grids = [img("wide.png", 920, 430)];
+        let sel = pick_auto_artwork(&grids, &[], &[], &[]);
+        assert_eq!(sel.grid_portrait, "wide.png");
+        assert_eq!(sel.grid_landscape, "");
+        assert!(sel.hero.is_empty() && sel.logo.is_empty() && sel.icon.is_empty());
+    }
+
+    #[test]
+    fn gog_auto_pick_with_nothing_found_is_empty() {
+        assert!(pick_auto_artwork(&[], &[], &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn gog_art_urls_ask_for_static_images_on_the_right_platform() {
+        assert_eq!(
+            SgdbTarget::Steam(70).url("heroes"),
+            "https://www.steamgriddb.com/api/v2/heroes/steam/70?types=static&nsfw=false&humor=false"
+        );
+        assert_eq!(
+            SgdbTarget::Game(5).url("grids"),
+            "https://www.steamgriddb.com/api/v2/grids/game/5?types=static&nsfw=false&humor=false"
+        );
+    }
+
+    #[test]
+    fn gog_art_without_api_key_is_refused_before_any_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = fetch_gog_cartridge_art_sync("", dir.path(), 1, "x").unwrap_err();
+        assert!(err.contains("No SteamGridDB API key"));
+    }
 
     #[test]
     fn extension_is_read_from_the_url() {
