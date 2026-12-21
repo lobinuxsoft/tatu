@@ -33,6 +33,73 @@ pub struct NonSteamGame {
     /// treatment as `steam_app_id` above.
     #[serde(default)]
     pub install_root_override: Option<String>,
+    /// Description, genres and hours the user filled in or confirmed in the
+    /// detail window (#186) — `shortcuts.vdf` carries none of these. Same
+    /// merge-by-id-across-resync treatment as `steam_app_id` above.
+    #[serde(default)]
+    pub meta: NonSteamMeta,
+}
+
+/// What a shortcut is missing compared to a Steam game (#186). Nothing here
+/// is ever written without the user seeing it first: "Buscar datos" only
+/// pre-fills the form, and only "Guardar datos" stores it.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct NonSteamMeta {
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    /// Hours played, typed by the user — Steam's own playtime for a
+    /// shortcut is not something Tatu reads.
+    #[serde(default)]
+    pub hours: Option<f64>,
+    /// HowLongToBeat durations, kept here rather than in
+    /// `AppState::hltb_cache`, which is keyed by Steam appid.
+    #[serde(default)]
+    pub hltb: Option<crate::hltb::HltbResult>,
+}
+
+/// Longest description kept: Steam's own short descriptions are well under
+/// this, and it keeps a pasted wall of text out of state.json.
+const MAX_DESCRIPTION_CHARS: usize = 4000;
+const MAX_GENRES: usize = 12;
+const MAX_GENRE_CHARS: usize = 40;
+/// A little over 11 years of play — anything above is a typo.
+const MAX_HOURS: f64 = 100_000.0;
+
+impl NonSteamMeta {
+    /// Trims what the form sends: blank and repeated genres dropped, hours
+    /// that are negative, not a number or absurd turned into "not set".
+    pub fn cleaned(self) -> Self {
+        let description: String = self
+            .description
+            .trim()
+            .chars()
+            .take(MAX_DESCRIPTION_CHARS)
+            .collect();
+        let mut genres: Vec<String> = Vec::new();
+        for genre in self.genres {
+            let genre: String = genre.trim().chars().take(MAX_GENRE_CHARS).collect();
+            let genre = genre.trim().to_string();
+            if genre.is_empty() || genres.iter().any(|g| g.eq_ignore_ascii_case(&genre)) {
+                continue;
+            }
+            genres.push(genre);
+            if genres.len() == MAX_GENRES {
+                break;
+            }
+        }
+        let hours = self
+            .hours
+            .filter(|h| h.is_finite() && *h >= 0.0 && *h <= MAX_HOURS)
+            .map(|h| (h * 10.0).round() / 10.0);
+        Self {
+            description,
+            genres,
+            hours,
+            hltb: self.hltb,
+        }
+    }
 }
 
 impl NonSteamGame {
@@ -127,6 +194,7 @@ pub fn parse_shortcuts(steam_id: &str) -> Result<Vec<NonSteamGame>, String> {
                         start_dir,
                         steam_app_id: None,
                         install_root_override: None,
+                        meta: NonSteamMeta::default(),
                     });
                 }
 
@@ -266,5 +334,60 @@ mod tests {
             unquote("\"/home/x/game.exe".to_string()),
             "\"/home/x/game.exe"
         );
+    }
+
+    #[test]
+    fn meta_cleaned_trims_and_drops_junk() {
+        let meta = NonSteamMeta {
+            description: "  Una aventura.  ".to_string(),
+            genres: vec![
+                " Action ".to_string(),
+                "".to_string(),
+                "action".to_string(),
+                "Indie".to_string(),
+            ],
+            hours: Some(12.345),
+            hltb: None,
+        }
+        .cleaned();
+        assert_eq!(meta.description, "Una aventura.");
+        assert_eq!(meta.genres, vec!["Action".to_string(), "Indie".to_string()]);
+        assert_eq!(meta.hours, Some(12.3));
+    }
+
+    #[test]
+    fn meta_cleaned_rejects_impossible_hours() {
+        for bad in [-1.0, f64::NAN, f64::INFINITY, 1e9] {
+            let meta = NonSteamMeta {
+                hours: Some(bad),
+                ..Default::default()
+            };
+            assert_eq!(meta.cleaned().hours, None);
+        }
+    }
+
+    #[test]
+    fn meta_cleaned_caps_genre_count_and_length() {
+        let meta = NonSteamMeta {
+            genres: (0..50)
+                .map(|i| format!("g{i}{}", "x".repeat(100)))
+                .collect(),
+            ..Default::default()
+        }
+        .cleaned();
+        assert_eq!(meta.genres.len(), MAX_GENRES);
+        assert!(
+            meta.genres
+                .iter()
+                .all(|g| g.chars().count() <= MAX_GENRE_CHARS)
+        );
+    }
+
+    #[test]
+    fn old_state_without_meta_still_loads() {
+        let game: NonSteamGame =
+            serde_json::from_str(r#"{"id":1,"name":"X","exe":"","icon":"","last_played":0}"#)
+                .unwrap();
+        assert_eq!(game.meta, NonSteamMeta::default());
     }
 }
