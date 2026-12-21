@@ -224,7 +224,7 @@ fn extract_dll_from_zip(zip_bytes: &[u8]) -> Result<Vec<u8>, PrereqError> {
     let reader = std::io::Cursor::new(zip_bytes);
     let mut archive = zip::ZipArchive::new(reader).map_err(|e| PrereqError::Zip(e.to_string()))?;
     let names: Vec<String> = (0..archive.len())
-        .map(|i| archive.by_index(i).map(|e| e.name().to_string()))
+        .map(|i| archive.by_index(i).and_then(|e| e.name().map(|n| n.into_owned())))
         .collect::<Result<_, _>>()
         .map_err(|e| PrereqError::Zip(e.to_string()))?;
     // praydog's zip has `dinput8.dll` at the root; do an
