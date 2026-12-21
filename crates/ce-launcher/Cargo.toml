@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 ureq = "3"
-zip = "8"
+zip = "9"
 sha2 = "0.10"
 dirs = "6"
 serde = { version = "1", features = ["derive"] }

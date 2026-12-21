@@ -15,7 +15,7 @@ thiserror = "2"
 ureq = "3"
 flate2 = "1"
 tar = "0.4"
-zip = "8"
+zip = "9"
 # Signature check (#384): the same small, dependency-free verifier
 # tauri-plugin-updater uses; only verification lives in the app, signing is
 # CI-only with a key the app never sees.

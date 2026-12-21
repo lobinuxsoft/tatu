@@ -12,7 +12,7 @@ thiserror = "2"
 # `platform_tools::download` — same majors ce-launcher already uses for its
 # own download-and-extract, so no second copy lands in the dep tree.
 ureq = "3"
-zip = "8"
+zip = "9"
 
 [dev-dependencies]
 tempfile = "3"
