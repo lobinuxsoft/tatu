@@ -1586,7 +1586,9 @@ func _apply_steam_shortcuts() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var pending := _apps.filter(func(a): return String(a.get("source", "steam")) in SteamShortcuts.SHORTCUT_SOURCES)
 	print("Steam CEF ready, applying shortcuts for: %s" % [pending.map(func(a): return a.get("name"))])
-	await SteamShortcuts.apply_shortcuts(SteamCefClient.new(), _cartridge_root(), _apps, _resolved_exe_path)
+	await SteamShortcuts.apply_shortcuts(
+		SteamCefClient.new(), _cartridge_root(), _apps, _resolved_exe_path, _steam_install_dir()
+	)
 
 ## Mirrors CapyDeploy's controller.rs::ensure_cef_debug_file — an empty
 ## sentinel Steam checks for at startup before opening its CDP debug port.
