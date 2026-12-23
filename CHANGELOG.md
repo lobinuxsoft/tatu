@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.23.0](https://github.com/lobinuxsoft/tatu/compare/v0.22.0...v0.23.0) (2026-12-23)
+
+
+### Features
+
+* **gog:** full Steam shortcut art for GOG games ([#209](https://github.com/lobinuxsoft/tatu/issues/209)) ([8638a65](https://github.com/lobinuxsoft/tatu/commit/8638a65133334238b9dd099ec3b2338047f8fcd4))
+* **gog:** full Steam shortcut art for GOG games ([#209](https://github.com/lobinuxsoft/tatu/issues/209)) ([f3b718f](https://github.com/lobinuxsoft/tatu/commit/f3b718ffea144e436486531876619999ea9dc6eb))
+* **launcher:** set the Steam shortcut icon for GOG games ([#420](https://github.com/lobinuxsoft/tatu/issues/420)) ([6a7749b](https://github.com/lobinuxsoft/tatu/commit/6a7749bf120436806b97b32dee46adcd15894666))
+* **launcher:** set the Steam shortcut icon for GOG games ([#420](https://github.com/lobinuxsoft/tatu/issues/420)) ([ac74750](https://github.com/lobinuxsoft/tatu/commit/ac74750fa29b89e6aa24f6ee5bd7d77bfe78c486))
+* **nonsteam:** fill in description, genres and hours for shortcuts ([#186](https://github.com/lobinuxsoft/tatu/issues/186)) ([fecfc4a](https://github.com/lobinuxsoft/tatu/commit/fecfc4aec1902ce3c87374509349047f496989fb))
+* **nonsteam:** fill in description, genres and hours for shortcuts ([#186](https://github.com/lobinuxsoft/tatu/issues/186)) ([cac761d](https://github.com/lobinuxsoft/tatu/commit/cac761d3a986db6cc7a8d60edcabc0ab045e94dd))
+
+
+### Bug Fixes
+
+* **app:** turn bad input into errors instead of panics ([#381](https://github.com/lobinuxsoft/tatu/issues/381)) ([5b886fc](https://github.com/lobinuxsoft/tatu/commit/5b886fc7c22a8acabd1ebd6f9a796a97f8cb5403))
+* **cheat-runtime:** use as_chunks for ptrace word writes ([d7f5764](https://github.com/lobinuxsoft/tatu/commit/d7f576438fdaff8468394373ffb0e12c3d7425ea))
+* **crates:** turn bad input into errors instead of panics ([#381](https://github.com/lobinuxsoft/tatu/issues/381)) ([cc23e00](https://github.com/lobinuxsoft/tatu/commit/cc23e00ffbd29a5772322f74dff28d93c029385e))
+* turn bad input into errors instead of panics ([#381](https://github.com/lobinuxsoft/tatu/issues/381)) ([9e8d726](https://github.com/lobinuxsoft/tatu/commit/9e8d7268378131562cbe989e31fcbeaf64d1dfba))
+
+
+### Tests
+
+* fuzz the readers of outside input, track Cargo.lock ([#381](https://github.com/lobinuxsoft/tatu/issues/381)) ([072211e](https://github.com/lobinuxsoft/tatu/commit/072211e101a5223230f867cc342174c592fa443c))
+
 ## [0.22.0](https://github.com/lobinuxsoft/tatu/compare/v0.21.0...v0.22.0) (2026-12-18)
 
 
