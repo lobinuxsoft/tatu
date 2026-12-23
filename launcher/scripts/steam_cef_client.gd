@@ -4,8 +4,9 @@ extends RefCounted
 ## frontend (decky-capydeploy/src/eventPoller.tsx) — talks Chrome DevTools
 ## Protocol to Steam's own embedded Chromium (127.0.0.1:8080) and evaluates
 ## `SteamClient.Apps.*` JS calls against the ALREADY-RUNNING Steam client.
-## No `shortcuts.vdf` writer: Steam applies these live, the same effect a
-## player clicking through its own UI would have.
+## No `shortcuts.vdf` writer here: Steam applies these live, the same effect
+## a player clicking through its own UI would have. The one exception, the
+## shortcut icon, lives in `SteamShortcutIcon` (#420).
 ##
 ## Call shapes and the clear-before-set artwork sequencing are copied 1:1
 ## from the Decky frontend — a real, shipped caller of these same
@@ -78,6 +79,19 @@ func set_custom_artwork(app_id: int, base64_png: String, asset_type: int) -> boo
 	var eval := await _evaluate(
 		"SteamClient.Apps.SetCustomArtworkForApp(%d, %s, \"png\", %d)"
 		% [app_id, JSON.stringify(base64_png), asset_type]
+	)
+	return eval["ok"]
+
+## Points a shortcut's icon at an image file already on disk (#420). The
+## icon is not a `SetCustomArtworkForApp` slot (asset type 4 overwrites the
+## landscape grid), so this is the only live call for it; Steam then writes
+## the path to `shortcuts.vdf` from its own memory. Not part of the
+## CapyDeploy/Decky reference above — CapyDeploy only patches the file —
+## so `SteamShortcutIcon` also patches the file and treats a failure here as
+## non-fatal.
+func set_shortcut_icon(app_id: int, icon_path: String) -> bool:
+	var eval := await _evaluate(
+		"SteamClient.Apps.SetShortcutIcon(%d, %s)" % [app_id, JSON.stringify(icon_path)]
 	)
 	return eval["ok"]
 
