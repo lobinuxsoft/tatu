@@ -361,14 +361,14 @@ impl<B: Backend> Engine<B> {
                 break;
             }
         }
-        match hits.len() {
-            0 => Err(ExecError::PatternNotFound {
+        match hits.as_slice() {
+            [] => Err(ExecError::PatternNotFound {
                 symbol: symbol.to_string(),
             }),
-            1 => Ok(hits[0]),
-            n => Err(ExecError::PatternAmbiguous {
+            [hit] => Ok(*hit),
+            many => Err(ExecError::PatternAmbiguous {
                 symbol: symbol.to_string(),
-                count: n,
+                count: many.len(),
             }),
         }
     }

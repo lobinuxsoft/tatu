@@ -8,6 +8,8 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::SharedState;
 use crate::cartridge;
+use crate::non_steam_lookup::{self, NonSteamLookup};
+use crate::shortcuts::NonSteamMeta;
 
 /// Sets (or clears, with `None`) the Steam AppID the user is confirming
 /// matches this non-Steam entry — `non_steam_id` is the shortcut id, never
@@ -84,4 +86,50 @@ pub async fn pick_non_steam_folder(app: AppHandle, start_in: Option<String>) -> 
         .into_path()
         .ok()
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// "Buscar datos" (#186): what Steam's store and HowLongToBeat say about
+/// this shortcut, for the detail window to pre-fill its form with. Saves
+/// nothing — `set_non_steam_meta` below does, once the user has checked it.
+/// Uses the shortcut's own `steam_app_id` when the user already set one,
+/// an exact-name search otherwise.
+#[tauri::command]
+pub async fn lookup_non_steam_data(
+    state: State<'_, SharedState>,
+    non_steam_id: u64,
+) -> Result<NonSteamLookup, String> {
+    let (name, steam_app_id) = {
+        let s = state.lock().map_err(|e| e.to_string())?;
+        let game = s
+            .non_steam
+            .iter()
+            .find(|g| g.id == non_steam_id)
+            .ok_or_else(|| format!("Juego Non-Steam {non_steam_id} no encontrado"))?;
+        (game.name.clone(), game.steam_app_id)
+    };
+    tokio::task::spawn_blocking(move || non_steam_lookup::lookup(&name, steam_app_id))
+        .await
+        .map_err(|e| format!("Task error: {e}"))
+}
+
+/// Stores the description, genres, hours and HowLongToBeat durations the
+/// user confirmed or typed for this shortcut (#186), replacing what was
+/// there. Survives the next `sync_nonsteam` the same way `steam_app_id`
+/// does.
+#[tauri::command]
+pub fn set_non_steam_meta(
+    state: State<'_, SharedState>,
+    non_steam_id: u64,
+    meta: NonSteamMeta,
+) -> Result<NonSteamMeta, String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    let game = s
+        .non_steam
+        .iter_mut()
+        .find(|g| g.id == non_steam_id)
+        .ok_or_else(|| format!("Juego Non-Steam {non_steam_id} no encontrado"))?;
+    game.meta = meta.cleaned();
+    let saved = game.meta.clone();
+    s.save();
+    Ok(saved)
 }

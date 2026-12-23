@@ -124,9 +124,9 @@ pub trait WireWrite: Write {
     /// overlong name can't desync the stream against a CE-compatible peer.
     fn write_string(&mut self, s: &str) -> io::Result<()> {
         let bytes = s.as_bytes();
-        let len = bytes.len().min(512);
-        self.write_u16(len as u16)?;
-        self.write_all(&bytes[..len])
+        let bytes = bytes.get(..512).unwrap_or(bytes);
+        self.write_u16(bytes.len() as u16)?;
+        self.write_all(bytes)
     }
 }
 

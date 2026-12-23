@@ -22,6 +22,14 @@
 //! game process; that's covered by the `#[ignore]`d
 //! `alloc_remote_smoke` test (closed under #130).
 
+// Test helpers outside #[test] functions may panic on a broken fixture.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;

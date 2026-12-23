@@ -272,3 +272,7 @@
 .cheat-switch-sm { width: 28px; height: 16px; }
 .cheat-switch-sm .cheat-switch-slider::before { height: 10px; width: 10px; }
 .cheat-switch-sm input:checked + .cheat-switch-slider::before { transform: translateX(12px); }
+/* Non-Steam "Datos del juego" form (#186). */
+.ns-meta { border-top: 1px solid var(--border-subtle); margin-top: 0.75rem; padding-top: 0.75rem; }
+.ns-meta-input { background: var(--bg-2); color: var(--fg); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.35rem 0.5rem; font-size: 0.82rem; font-family: inherit; width: 100%; box-sizing: border-box; }
+textarea.ns-meta-input { resize: vertical; line-height: 1.5; }

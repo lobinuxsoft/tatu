@@ -289,8 +289,10 @@ listen("library-updated", async () => {
     state.sizeCache = data.size_cache || {};
     state.EGS = data.egs_library || [];
     state.egsDrmCache = data.egs_drm_cache || {};
+    state.NS = data.non_steam || [];
     renderSteam();
     renderEgs();
+    renderNonSteam();
   } catch (_) {
     // A failed refresh just means the list is a sync behind; not worth a toast.
   }

@@ -132,8 +132,8 @@ pub async fn list_removable_drives() -> Result<Vec<RemovableDrive>, String> {
 /// format module needs it too, to match a device path against a BlockProxy.
 #[cfg(unix)]
 pub(super) fn bytes_to_string(bytes: &[u8]) -> String {
-    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-    String::from_utf8_lossy(&bytes[..end]).into_owned()
+    let text = bytes.split(|&b| b == 0).next().unwrap_or_default();
+    String::from_utf8_lossy(text).into_owned()
 }
 
 #[cfg(windows)]

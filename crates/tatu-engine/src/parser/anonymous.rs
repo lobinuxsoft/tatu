@@ -84,7 +84,10 @@ pub(super) fn rewrite_anonymous_tokens(
             fn_name: "@b".into(),
             detail: format!("no label declared before this point in {line:?}"),
         })?;
-        let target = &labels[prev_idx];
+        let target = labels.get(prev_idx).ok_or_else(|| ParseError::BadCall {
+            fn_name: "@b".into(),
+            detail: format!("no label declared before this point in {line:?}"),
+        })?;
         out = replace_word_token(&out, "@b", target);
         out = replace_word_token(&out, "@B", target);
     }
@@ -99,7 +102,7 @@ pub(super) fn has_word_token(haystack: &str, needle: &str) -> bool {
     let n = needle.as_bytes();
     let mut i = 0;
     while i + n.len() <= bytes.len() {
-        if &bytes[i..i + n.len()] == n {
+        if bytes.get(i..i + n.len()) == Some(n) {
             let after_ok = bytes.get(i + n.len()).is_none_or(|c| !is_token_char(*c));
             if after_ok {
                 return true;
@@ -111,23 +114,35 @@ pub(super) fn has_word_token(haystack: &str, needle: &str) -> bool {
 }
 
 pub(super) fn replace_word_token(haystack: &str, needle: &str, replacement: &str) -> String {
-    let bytes = haystack.as_bytes();
-    let n = needle.as_bytes();
-    let mut out = String::with_capacity(haystack.len());
-    let mut i = 0;
-    while i + n.len() <= bytes.len() {
-        if &bytes[i..i + n.len()] == n {
-            let after_ok = bytes.get(i + n.len()).is_none_or(|c| !is_token_char(*c));
-            if after_ok {
-                out.push_str(replacement);
-                i += n.len();
-                continue;
-            }
-        }
-        out.push(bytes[i] as char);
-        i += 1;
+    // Walks the text by characters, not bytes: a byte walk split accented
+    // letters in comments (`é` came back as two garbage characters) and
+    // panicked when a multi-byte character sat at the end of the line (#381).
+    if needle.is_empty() {
+        return haystack.to_string();
     }
-    out.push_str(&haystack[i..]);
+    let mut out = String::with_capacity(haystack.len());
+    let mut rest = haystack;
+    while let Some(pos) = rest.find(needle) {
+        let Some((before, from)) = rest.split_at_checked(pos) else {
+            break;
+        };
+        out.push_str(before);
+        let after = from.get(needle.len()..).unwrap_or_default();
+        if after.as_bytes().first().is_none_or(|c| !is_token_char(*c)) {
+            out.push_str(replacement);
+            rest = after;
+            continue;
+        }
+        // Not a whole token (`@fx`): keep its first character and keep
+        // looking from the next one.
+        let step = from.chars().next().map_or(1, char::len_utf8);
+        let Some((kept, tail)) = from.split_at_checked(step) else {
+            break;
+        };
+        out.push_str(kept);
+        rest = tail;
+    }
+    out.push_str(rest);
     out
 }
 

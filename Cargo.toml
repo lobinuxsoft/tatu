@@ -11,3 +11,17 @@ members = [
     "crates/tatu-upscalers",
     "crates/tatu-updater",
 ]
+
+# A broken file, a bad message or an odd value from outside must come back as
+# an error, never close TATU (#381). Tests may still unwrap and panic: see
+# clippy.toml. Every crate opts in with `[lints] workspace = true`.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+wildcard_imports = "deny"
+dbg_macro = "warn"
+todo = "warn"

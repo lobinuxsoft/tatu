@@ -108,8 +108,8 @@ fn rsrc(path: &Path) -> Option<Vec<u8>> {
 
 fn read_up_to(file: &mut File, buf: &mut [u8]) -> Option<usize> {
     let mut total = 0;
-    while total < buf.len() {
-        match file.read(&mut buf[total..]).ok()? {
+    while let Some(rest) = buf.get_mut(total..).filter(|rest| !rest.is_empty()) {
+        match file.read(rest).ok()? {
             0 => break,
             n => total += n,
         }

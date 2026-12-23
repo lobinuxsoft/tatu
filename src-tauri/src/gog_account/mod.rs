@@ -433,7 +433,7 @@ pub(crate) fn normalize_title(title: &str) -> String {
 /// brackets ever survives into the output. Blank lines `<br>`/`<p>`
 /// boundaries leave behind are collapsed, and the handful of entities
 /// GOG's own store markup actually uses are decoded.
-fn strip_html_tags(html: &str) -> String {
+pub(crate) fn strip_html_tags(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut in_tag = false;
     for c in html.chars() {

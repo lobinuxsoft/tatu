@@ -236,8 +236,10 @@ pub fn relies_on(root: &Path, id: &str) -> bool {
     else {
         return false;
     };
-    let target = opti.meta["target"]
-        .as_str()
+    let target = opti
+        .meta
+        .get("target")
+        .and_then(|v| v.as_str())
         .unwrap_or_default()
         .to_lowercase();
     let folder = |rel: &str| {
@@ -245,8 +247,10 @@ pub fn relies_on(root: &Path, id: &str) -> bool {
             .map_or("", |(dir, _)| dir)
             .to_lowercase()
     };
-    matches!(other.meta["kind"].as_str(), Some("fsr" | "xess"))
-        && other.entries.iter().any(|e| folder(&e.rel) == target)
+    matches!(
+        other.meta.get("kind").and_then(|v| v.as_str()),
+        Some("fsr" | "xess")
+    ) && other.entries.iter().any(|e| folder(&e.rel) == target)
 }
 
 fn edited_ini(files: &Path, opts: &InstallOptions) -> Result<String, UpscalerError> {

@@ -21,7 +21,7 @@
 //! debugged process has its own wake channel.
 
 use std::collections::VecDeque;
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use nix::unistd::Pid;
@@ -45,21 +45,27 @@ impl EventQueue {
     /// Append an event to the tail of the queue + wake one waiter.
     /// Mirror `AddDebugEventToQueue`.
     pub fn push(&self, event: DebugEvent) {
-        self.inner.lock().expect("queue poisoned").push_back(event);
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(event);
         self.cv.notify_one();
     }
 
     /// Take the first queued event for `tid`, if any. Mirror
     /// `RemoveThreadDebugEventFromQueue` + `FindThreadDebugEventInQueue`.
     pub fn pop_first_for_tid(&self, tid: Pid) -> Option<DebugEvent> {
-        let mut q = self.inner.lock().expect("queue poisoned");
+        let mut q = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let idx = q.iter().position(|e| e.tid == tid)?;
         q.remove(idx)
     }
 
     /// Take the oldest queued event regardless of TID.
     pub fn pop_any(&self) -> Option<DebugEvent> {
-        self.inner.lock().expect("queue poisoned").pop_front()
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
     }
 
     /// Wake one waiter (e.g. from a SIGCHLD handler installed
@@ -74,14 +80,14 @@ impl EventQueue {
     /// Spurious wakeups loop back into `wait`.
     pub fn wait_any(&self, timeout: Option<Duration>) -> Option<DebugEvent> {
         let deadline = timeout.map(|t| Instant::now() + t);
-        let mut q = self.inner.lock().expect("queue poisoned");
+        let mut q = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             if let Some(ev) = q.pop_front() {
                 return Some(ev);
             }
             match deadline {
                 None => {
-                    q = self.cv.wait(q).expect("queue cv poisoned");
+                    q = self.cv.wait(q).unwrap_or_else(PoisonError::into_inner);
                 }
                 Some(d) => {
                     let now = Instant::now();
@@ -92,7 +98,7 @@ impl EventQueue {
                     let (g, ts) = self
                         .cv
                         .wait_timeout(q, remaining)
-                        .expect("queue cv poisoned");
+                        .unwrap_or_else(PoisonError::into_inner);
                     q = g;
                     if ts.timed_out() && q.is_empty() {
                         return None;
@@ -107,14 +113,14 @@ impl EventQueue {
     /// on timeout.
     pub fn wait_for_tid(&self, tid: Pid, timeout: Option<Duration>) -> Option<DebugEvent> {
         let deadline = timeout.map(|t| Instant::now() + t);
-        let mut q = self.inner.lock().expect("queue poisoned");
+        let mut q = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             if let Some(idx) = q.iter().position(|e| e.tid == tid) {
                 return q.remove(idx);
             }
             match deadline {
                 None => {
-                    q = self.cv.wait(q).expect("queue cv poisoned");
+                    q = self.cv.wait(q).unwrap_or_else(PoisonError::into_inner);
                 }
                 Some(d) => {
                     let now = Instant::now();
@@ -125,7 +131,7 @@ impl EventQueue {
                     let (g, ts) = self
                         .cv
                         .wait_timeout(q, remaining)
-                        .expect("queue cv poisoned");
+                        .unwrap_or_else(PoisonError::into_inner);
                     q = g;
                     if ts.timed_out() && q.iter().all(|e| e.tid != tid) {
                         return None;
@@ -137,7 +143,10 @@ impl EventQueue {
 
     /// Current queue length — test/debug aid.
     pub fn len(&self) -> usize {
-        self.inner.lock().expect("queue poisoned").len()
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
     }
 
     pub fn is_empty(&self) -> bool {

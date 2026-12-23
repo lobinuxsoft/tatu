@@ -25,7 +25,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use goblin::elf::Elf;
 use nix::unistd::Pid;
@@ -179,9 +179,9 @@ pub fn enumerate_modules(pid: Pid) -> Result<Vec<Module>, SymbolError> {
     }
     Ok(order
         .into_iter()
-        .map(|path| Module {
-            load_base: by_path[&path],
-            path,
+        .filter_map(|path| {
+            let load_base = *by_path.get(&path)?;
+            Some(Module { load_base, path })
         })
         .collect())
 }
@@ -248,21 +248,19 @@ impl SymbolTable {
             SymbolSpec::QualifiedSymbol { module, symbol } => {
                 let m = self.find_module(module)?.clone();
                 let syms = self.ensure_module_loaded(&m)?;
-                let addr =
-                    syms.map
-                        .get(symbol)
-                        .copied()
-                        .ok_or_else(|| SymbolError::SymbolNotFound {
-                            module: module.clone(),
-                            symbol: symbol.clone(),
-                        })?;
+                let addr = syms
+                    .get(symbol)
+                    .ok_or_else(|| SymbolError::SymbolNotFound {
+                        module: module.clone(),
+                        symbol: symbol.clone(),
+                    })?;
                 Ok(addr)
             }
             SymbolSpec::BareSymbol(symbol) => {
                 let modules: Vec<Module> = self.modules.clone();
                 for m in &modules {
                     let syms = self.ensure_module_loaded(m)?;
-                    if let Some(&addr) = syms.map.get(symbol) {
+                    if let Some(addr) = syms.get(symbol) {
                         return Ok(addr);
                     }
                 }
@@ -288,7 +286,7 @@ impl SymbolTable {
     }
 
     fn ensure_module_loaded(&self, m: &Module) -> Result<ModuleSymbolsRef<'_>, SymbolError> {
-        let mut cache = self.cache.lock().expect("symbol cache poisoned");
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         if !cache.contains_key(&m.path) {
             let bytes = fs::read(&m.path).map_err(|source| SymbolError::Io { pid: 0, source })?;
             let elf = Elf::parse(&bytes).map_err(|source| SymbolError::Elf {
@@ -338,10 +336,13 @@ struct ModuleSymbolsRef<'a> {
     path: String,
 }
 
-impl std::ops::Deref for ModuleSymbolsRef<'_> {
-    type Target = ModuleSymbols;
-    fn deref(&self) -> &Self::Target {
-        &self.cache[&self.path]
+impl ModuleSymbolsRef<'_> {
+    /// Absolute address of `symbol` in this module, if it has one.
+    fn get(&self, symbol: &str) -> Option<u64> {
+        self.cache
+            .get(&self.path)
+            .and_then(|module| module.map.get(symbol))
+            .copied()
     }
 }
 

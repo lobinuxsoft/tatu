@@ -14,6 +14,7 @@ mod gog_download;
 mod hltb;
 mod installed;
 mod inventory;
+mod non_steam_lookup;
 mod pc;
 mod shortcuts;
 mod state;
@@ -117,6 +118,8 @@ macro_rules! tracker_handler {
             commands::non_steam_cmd::set_non_steam_appid,
             commands::non_steam_cmd::get_non_steam_preview,
             commands::non_steam_cmd::set_non_steam_install_root,
+            commands::non_steam_cmd::lookup_non_steam_data,
+            commands::non_steam_cmd::set_non_steam_meta,
             commands::non_steam_cmd::pick_non_steam_folder,
             commands::artwork_cmd::get_artwork,
             commands::artwork_cmd::set_artwork,
@@ -270,7 +273,7 @@ pub fn run() {
     #[cfg(not(unix))]
     let builder = builder.invoke_handler(tracker_handler![]);
 
-    builder
+    let result = builder
         // Closing the performance window stops its recording: nothing else
         // would ever stop that sampler thread (the session still gets saved).
         .on_window_event(|window, event| {
@@ -313,7 +316,7 @@ pub fn run() {
                 .windows
                 .first()
                 .cloned()
-                .expect("tauri.conf.json declares no window");
+                .ok_or("tauri.conf.json declares no window")?;
 
             let handle = app.handle().clone();
             WebviewWindowBuilder::from_config(app.handle(), &config)?
@@ -332,8 +335,14 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .run(tauri::generate_context!());
+    // Only reached when Tauri can't start or its event loop fails: there is
+    // no window left to show an error in, so say why on the way out instead
+    // of a panic's backtrace.
+    if let Err(e) = result {
+        eprintln!("[tatu] could not run the app: {e}");
+        std::process::exit(1);
+    }
 }
 
 /// Whether `url` is the app's own frontend rather than somewhere on the web.

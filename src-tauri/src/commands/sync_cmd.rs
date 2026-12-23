@@ -23,7 +23,7 @@ pub fn sync_steam(state: State<'_, SharedState>) -> Result<Vec<Game>, String> {
 pub fn sync_nonsteam(state: State<'_, SharedState>) -> Result<Vec<NonSteamGame>, String> {
     let mut s = state.lock().map_err(|e| e.to_string())?;
     let mut games = shortcuts::parse_shortcuts(&s.steam_id)?;
-    // `steam_app_id`/`install_root_override` (#328/#236) have no home in
+    // `steam_app_id`/`install_root_override`/`meta` (#328/#236/#186) have no home in
     // `shortcuts.vdf` — a fresh parse would otherwise wipe out whatever the
     // user already corrected in the detail window. Carried over by
     // shortcut id, the one thing both the old and the freshly-read entry
@@ -32,6 +32,7 @@ pub fn sync_nonsteam(state: State<'_, SharedState>) -> Result<Vec<NonSteamGame>,
         if let Some(existing) = s.non_steam.iter().find(|g| g.id == game.id) {
             game.steam_app_id = existing.steam_app_id;
             game.install_root_override = existing.install_root_override.clone();
+            game.meta = existing.meta.clone();
         }
     }
     s.non_steam = games.clone();

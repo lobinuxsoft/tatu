@@ -217,9 +217,13 @@ fn parse_installdir(acf: &str) -> Option<String> {
     use regex::Regex;
     use std::sync::OnceLock;
 
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r#""installdir"\s*"([^"]+)""#).expect("static regex"));
-    re.captures(acf).map(|c| c[1].to_string())
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    let re = RE
+        .get_or_init(|| Regex::new(r#""installdir"\s*"([^"]+)""#).ok())
+        .as_ref()?;
+    re.captures(acf)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str().to_string())
 }
 
 /// Pure helper kept separate for tests. Extracts every `"path"` value
@@ -230,10 +234,16 @@ pub(crate) fn parse_library_paths(content: &str) -> Vec<String> {
     use regex::Regex;
     use std::sync::OnceLock;
 
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r#""path"\s*"([^"]+)""#).expect("static regex"));
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    let Some(re) = RE
+        .get_or_init(|| Regex::new(r#""path"\s*"([^"]+)""#).ok())
+        .as_ref()
+    else {
+        return Vec::new();
+    };
     re.captures_iter(content)
-        .map(|c| c[1].replace("\\\\", "/"))
+        .filter_map(|c| c.get(1))
+        .map(|m| m.as_str().replace("\\\\", "/"))
         .collect()
 }
 

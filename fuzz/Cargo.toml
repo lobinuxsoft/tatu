@@ -1,0 +1,71 @@
+# Fuzz targets for the readers that take input from outside TATU (#381):
+# cheat tables, saved manifests, the Mono collector's wire protocol, Epic's
+# binary manifest and Steam's localconfig.vdf. Not part of the main
+# workspace or CI; run them by hand (see README.md here), on nightly.
+[package]
+name = "tatu-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+cheat-mono-collector = { path = "../crates/cheat-mono-collector" }
+cheat-runtime = { path = "../crates/cheat-runtime" }
+tatu-engine = { path = "../crates/tatu-engine" }
+serde_json = "1"
+# What the app's own Epic manifest reader (included by path) needs.
+flate2 = "1.1.10"
+sha1 = "0.11"
+
+# Its own workspace, so the main one doesn't have to list it.
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "aa_script"
+path = "fuzz_targets/aa_script.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ct_import"
+path = "fuzz_targets/ct_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cheat_manifest"
+path = "fuzz_targets/cheat_manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mono_protocol"
+path = "fuzz_targets/mono_protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "egs_manifest"
+path = "fuzz_targets/egs_manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "steam_vdf"
+path = "fuzz_targets/steam_vdf.rs"
+test = false
+doc = false
+bench = false

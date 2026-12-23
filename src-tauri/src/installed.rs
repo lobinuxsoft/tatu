@@ -151,9 +151,18 @@ fn gog_installs(heroic: &[PathBuf]) -> HashMap<u64, PathBuf> {
         let Some(json) = read_json(&root.join("gog_store/installed.json")) else {
             continue;
         };
-        for game in json["installed"].as_array().into_iter().flatten() {
-            if let Some(id) = game["appName"].as_str().and_then(|s| s.parse().ok())
-                && let Some(dir) = existing_dir(game["install_path"].as_str())
+        for game in json
+            .get("installed")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(id) = game
+                .get("appName")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|s| s.parse().ok())
+                && let Some(dir) =
+                    existing_dir(game.get("install_path").and_then(serde_json::Value::as_str))
             {
                 installs.insert(id, dir);
             }
@@ -204,8 +213,9 @@ fn epic_installs(heroic: &[PathBuf]) -> HashMap<String, PathBuf> {
             continue;
         };
         for game in json.as_object().into_iter().flat_map(|o| o.values()) {
-            if let Some(name) = game["app_name"].as_str()
-                && let Some(dir) = existing_dir(game["install_path"].as_str())
+            if let Some(name) = game.get("app_name").and_then(serde_json::Value::as_str)
+                && let Some(dir) =
+                    existing_dir(game.get("install_path").and_then(serde_json::Value::as_str))
             {
                 installs.insert(name.to_string(), dir);
             }
@@ -231,10 +241,23 @@ fn epic_launcher_installs() -> Vec<(String, PathBuf)> {
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "item"))
         .filter_map(|path| read_json(&path))
-        .filter(|item| !item["bIsIncompleteInstall"].as_bool().unwrap_or(false))
+        .filter(|item| {
+            !item
+                .get("bIsIncompleteInstall")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        })
         .filter_map(|item| {
-            let dir = existing_dir(item["InstallLocation"].as_str())?;
-            Some((item["AppName"].as_str()?.to_string(), dir))
+            let dir = existing_dir(
+                item.get("InstallLocation")
+                    .and_then(serde_json::Value::as_str),
+            )?;
+            Some((
+                item.get("AppName")
+                    .and_then(serde_json::Value::as_str)?
+                    .to_string(),
+                dir,
+            ))
         })
         .collect()
 }

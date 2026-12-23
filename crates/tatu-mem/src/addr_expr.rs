@@ -100,10 +100,9 @@ fn parse_trailing_offset(tail: &str) -> Option<i64> {
     if tail.is_empty() {
         return Some(0);
     }
-    let (sign, rest) = match tail.as_bytes()[0] {
-        b'+' => (1i64, tail[1..].trim_start()),
-        b'-' => (-1i64, tail[1..].trim_start()),
-        _ => return None,
+    let (sign, rest) = match tail.strip_prefix('+') {
+        Some(rest) => (1i64, rest.trim_start()),
+        None => (-1i64, tail.strip_prefix('-')?.trim_start()),
     };
     let magnitude = parse_hex_u64(rest)? as i64;
     Some(sign * magnitude)

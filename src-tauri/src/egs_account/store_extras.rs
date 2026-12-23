@@ -340,9 +340,9 @@ fn markdown_to_plain(md: &str) -> String {
     let mut text = String::with_capacity(md.len());
     let chars: Vec<char> = md.chars().collect();
     let mut i = 0;
-    while i < chars.len() {
-        let is_image = chars[i] == '!' && chars.get(i + 1) == Some(&'[');
-        if is_image || chars[i] == '[' {
+    while let Some(&c) = chars.get(i) {
+        let is_image = c == '!' && chars.get(i + 1) == Some(&'[');
+        if is_image || c == '[' {
             let open = if is_image { i + 1 } else { i };
             if let Some((label, end)) = link_at(&chars, open) {
                 if !is_image {
@@ -352,7 +352,7 @@ fn markdown_to_plain(md: &str) -> String {
                 continue;
             }
         }
-        text.push(chars[i]);
+        text.push(c);
         i += 1;
     }
     let text = text.replace("**", "").replace("__", "");
@@ -377,12 +377,12 @@ fn markdown_to_plain(md: &str) -> String {
 /// index just past `)`. `None` if it isn't a well-formed link, in which
 /// case the brackets are kept as plain text.
 fn link_at(chars: &[char], open: usize) -> Option<(String, usize)> {
-    let close = open + chars[open..].iter().position(|&c| c == ']')?;
+    let close = open + chars.get(open..)?.iter().position(|&c| c == ']')?;
     if chars.get(close + 1) != Some(&'(') {
         return None;
     }
-    let paren = close + 1 + chars[close + 1..].iter().position(|&c| c == ')')?;
-    let label: String = chars[open + 1..close].iter().collect();
+    let paren = close + 1 + chars.get(close + 1..)?.iter().position(|&c| c == ')')?;
+    let label: String = chars.get(open + 1..close)?.iter().collect();
     Some((label, paren + 1))
 }
 

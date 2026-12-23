@@ -520,7 +520,7 @@ fn claim_manifest(dir: &Path, manifest: &Manifest) -> Result<(), UpscalerError> 
         }
         Err(e) => return Err(io_err(&path, e)),
     };
-    let json = serde_json::to_vec_pretty(manifest).expect("manifest serializes");
+    let json = serde_json::to_vec_pretty(manifest).map_err(|e| io_err(&path, e.into()))?;
     file.write_all(&json)
         .and_then(|()| file.sync_all())
         .map_err(|e| io_err(&path, e))
@@ -531,7 +531,7 @@ fn claim_manifest(dir: &Path, manifest: &Manifest) -> Result<(), UpscalerError> 
 fn write_manifest(dir: &Path, manifest: &Manifest) -> Result<(), UpscalerError> {
     let path = dir.join(MANIFEST);
     let tmp = dir.join(format!("{MANIFEST}{TMP_SUFFIX}"));
-    let json = serde_json::to_vec_pretty(manifest).expect("manifest serializes");
+    let json = serde_json::to_vec_pretty(manifest).map_err(|e| io_err(&tmp, e.into()))?;
     let mut file = fs::File::create(&tmp).map_err(|e| io_err(&tmp, e))?;
     file.write_all(&json)
         .and_then(|()| file.sync_all())
@@ -571,7 +571,7 @@ pub(crate) fn resolve_ci(root: &Path, rel: &str) -> (PathBuf, String) {
 fn missing_dirs(root: &Path, rel: &str) -> Vec<String> {
     let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
     (1..parts.len())
-        .map(|n| parts[..n].join("/"))
+        .filter_map(|n| parts.get(..n).map(|p| p.join("/")))
         .filter(|dir| !resolve_ci(root, dir).0.exists())
         .collect()
 }
@@ -674,7 +674,7 @@ pub(crate) fn sha256_file(path: &Path) -> Result<String, UpscalerError> {
         if n == 0 {
             break;
         }
-        hasher.update(&buf[..n]);
+        hasher.update(buf.get(..n).unwrap_or(&buf));
     }
     Ok(format!("{:x}", hasher.finalize()))
 }

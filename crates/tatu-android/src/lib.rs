@@ -65,4 +65,6 @@ pub enum AndroidError {
     VerifyMismatch(String),
     #[error("Envío cancelado")]
     Cancelled,
+    #[error("La verificación de la copia se cortó de forma inesperada")]
+    VerifyInterrupted,
 }

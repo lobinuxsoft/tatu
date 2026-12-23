@@ -150,9 +150,9 @@ fn is_cargo_build(exe: &Path) -> bool {
     let parts: Vec<_> = exe.components().collect();
     parts.windows(2).any(|w| {
         matches!(
-            (w[0], w[1]),
-            (Component::Normal(a), Component::Normal(b))
-                if a == "target" && (b == "debug" || b == "release")
+            w,
+            [Component::Normal(a), Component::Normal(b)]
+                if *a == "target" && (*b == "debug" || *b == "release")
         )
     })
 }
@@ -243,11 +243,12 @@ pub(crate) fn write_verified(
             if n == 0 {
                 break;
             }
-            hasher.update(&buf[..n]);
+            let chunk = buf.get(..n).unwrap_or(&buf);
+            hasher.update(chunk);
             if let Some(v) = signature.as_deref_mut() {
-                v.update(&buf[..n]);
+                v.update(chunk);
             }
-            writer.write_all(&buf[..n]).map_err(|e| io_err(dest, e))?;
+            writer.write_all(chunk).map_err(|e| io_err(dest, e))?;
             done += n as u64;
             progress(done, total.max(done));
         }

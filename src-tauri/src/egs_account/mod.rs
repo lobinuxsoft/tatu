@@ -453,7 +453,11 @@ fn real_description(raw: Option<&str>, title: &str) -> Option<String> {
 
 fn derive_app_id(catalog_item_id: &str) -> u64 {
     let digest = Sha256::digest(catalog_item_id.as_bytes());
-    let full = u64::from_be_bytes(digest[..8].try_into().expect("sha256 digest is >= 8 bytes"));
+    let mut first = [0u8; 8];
+    for (dst, src) in first.iter_mut().zip(digest.iter()) {
+        *dst = *src;
+    }
+    let full = u64::from_be_bytes(first);
     full & 0x000F_FFFF_FFFF_FFFF
 }
 

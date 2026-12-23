@@ -176,41 +176,7 @@ pub fn analyze(
         }
     }
 
-    // Throttling: frequency falling while temperature rises.
-    if summary.duration_s >= 60.0 && steady.len() >= 30 {
-        let third = steady.len() / 3;
-        let (first, last) = (&steady[..third], &steady[steady.len() - third..]);
-        let mean = |part: &[&Sample], f: fn(&Sample) -> Option<f32>| {
-            let v: Vec<f32> = part.iter().filter_map(|s| f(s)).collect();
-            (!v.is_empty()).then(|| v.iter().sum::<f32>() / v.len() as f32)
-        };
-        type Metric = fn(&Sample) -> Option<f32>;
-        let parts: [(&str, Metric, Metric); 2] = [
-            ("CPU", |s| s.cpu_mhz.map(|v| v as f32), |s| s.temp_cpu),
-            ("GPU", |s| s.gpu_mhz.map(|v| v as f32), |s| s.temp_gpu),
-        ];
-        for (name, freq, temp) in parts {
-            if let (Some(f0), Some(f1)) = (mean(first, freq), mean(last, freq))
-                && f1 < 0.85 * f0
-            {
-                let heat = match (mean(first, temp), mean(last, temp)) {
-                    (Some(t0), Some(t1)) if t1 - t0 >= 5.0 => {
-                        format!(" mientras la temperatura subió de {t0:.0} a {t1:.0} °C")
-                    }
-                    _ => String::new(),
-                };
-                out.push(Insight {
-                    level: Level::Warn,
-                    title: format!("La {name} bajó su frecuencia (throttling)"),
-                    evidence: format!("De {f0:.0} MHz al principio a {f1:.0} MHz al final{heat}."),
-                    tips: vec![
-                        "Limitá los FPS un poco por debajo del promedio: menos carga, menos calor, rendimiento más parejo.".into(),
-                        "Probá un modo de rendimiento/ventilador más alto del dispositivo, o uno más bajo con FPS limitados para sesiones largas.".into(),
-                    ],
-                });
-            }
-        }
-    }
+    throttling(&steady, summary, &mut out);
 
     if let Some(t) = summary.max_temp_battery
         && t >= 43.0
@@ -340,6 +306,48 @@ pub fn analyze(
         });
     }
     out
+}
+
+/// Throttling: frequency falling while temperature rises, comparing the
+/// first and last third of the steady part of the session.
+fn throttling(steady: &[&Sample], summary: &Summary, out: &mut Vec<Insight>) {
+    if summary.duration_s >= 60.0 && steady.len() >= 30 {
+        let third = steady.len() / 3;
+        let (first, rest) = steady.split_at(third);
+        let last = rest
+            .get(rest.len().saturating_sub(third)..)
+            .unwrap_or_default();
+        let mean = |part: &[&Sample], f: fn(&Sample) -> Option<f32>| {
+            let v: Vec<f32> = part.iter().filter_map(|s| f(s)).collect();
+            (!v.is_empty()).then(|| v.iter().sum::<f32>() / v.len() as f32)
+        };
+        type Metric = fn(&Sample) -> Option<f32>;
+        let parts: [(&str, Metric, Metric); 2] = [
+            ("CPU", |s| s.cpu_mhz.map(|v| v as f32), |s| s.temp_cpu),
+            ("GPU", |s| s.gpu_mhz.map(|v| v as f32), |s| s.temp_gpu),
+        ];
+        for (name, freq, temp) in parts {
+            if let (Some(f0), Some(f1)) = (mean(first, freq), mean(last, freq))
+                && f1 < 0.85 * f0
+            {
+                let heat = match (mean(first, temp), mean(last, temp)) {
+                    (Some(t0), Some(t1)) if t1 - t0 >= 5.0 => {
+                        format!(" mientras la temperatura subió de {t0:.0} a {t1:.0} °C")
+                    }
+                    _ => String::new(),
+                };
+                out.push(Insight {
+                    level: Level::Warn,
+                    title: format!("La {name} bajó su frecuencia (throttling)"),
+                    evidence: format!("De {f0:.0} MHz al principio a {f1:.0} MHz al final{heat}."),
+                    tips: vec![
+                        "Limitá los FPS un poco por debajo del promedio: menos carga, menos calor, rendimiento más parejo.".into(),
+                        "Probá un modo de rendimiento/ventilador más alto del dispositivo, o uno más bajo con FPS limitados para sesiones largas.".into(),
+                    ],
+                });
+            }
+        }
+    }
 }
 
 /// The highest usual cap the game holds 90% of the time.
