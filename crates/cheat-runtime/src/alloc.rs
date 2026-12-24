@@ -92,8 +92,7 @@ pub fn alloc_remote(
     }
     let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT;
 
-    attach_and_wait(pid)?;
-    let original = ptrace::getregs(pid)?;
+    let original = attach_and_save_regs(pid)?;
 
     let raw = (|| {
         let mut new = original;
@@ -138,17 +137,14 @@ fn alloc_near(
     prot: i32,
     near: u64,
 ) -> Result<u64, AllocError> {
-    // mmap-aligned page size; conservative 64 KiB stride (matches Windows
-    // VirtualAlloc granularity and stays safely above any reasonable page
-    // size — 4 KiB on x86_64 today).
+    // One 4 KiB page per step.
     const PAGE_STRIDE: u64 = 0x1000;
     // ±1.75 GiB scan window — enough to land within the 2 GiB `jmp rel32`
     // reach while leaving slack for the resulting allocation size.
     const SCAN_WINDOW: u64 = 0x7000_0000;
     const FLAGS: i32 = MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE;
 
-    attach_and_wait(pid)?;
-    let original = ptrace::getregs(pid)?;
+    let original = attach_and_save_regs(pid)?;
 
     let result = (|| -> Result<u64, AllocError> {
         // Try a sequence of candidate addresses: near, near + stride,
@@ -159,7 +155,10 @@ fn alloc_near(
         let mut up = near_page;
         let mut down = near_page;
         for _step in 0..(SCAN_WINDOW / PAGE_STRIDE) {
-            for &candidate in &[up, down] {
+            // Once `down` hits 0 it stays there: don't keep asking for page
+            // 0 on every remaining step.
+            let below = (down > 0).then_some(down);
+            for candidate in std::iter::once(up).chain(below) {
                 let raw = remote_mmap(pid, mmap_addr, &original, candidate, size, prot, FLAGS)?;
                 // `interpret_mmap_result` errors on MAP_FAILED; with
                 // MAP_FIXED_NOREPLACE that includes EEXIST when the page
@@ -218,8 +217,7 @@ fn remote_mmap(
 pub fn dealloc_remote(pid: Pid, addr: u64, size: usize) -> Result<(), AllocError> {
     let munmap_addr = elfsym::find_libc_symbol(pid, "munmap")?;
 
-    attach_and_wait(pid)?;
-    let original = ptrace::getregs(pid)?;
+    let original = attach_and_save_regs(pid)?;
 
     let raw = (|| {
         let mut new = original;
@@ -241,11 +239,17 @@ pub fn dealloc_remote(pid: Pid, addr: u64, size: usize) -> Result<(), AllocError
     interpret_munmap_result(raw)
 }
 
-fn attach_and_wait(pid: Pid) -> Result<(), AllocError> {
-    ptrace::attach(pid)?;
-    match waitpid(pid, None)? {
-        WaitStatus::Stopped(_, Signal::SIGSTOP) => Ok(()),
-        other => Err(AllocError::UnexpectedWait(other)),
+/// Attaches (see [`crate::memory::attach_stopped`]) and saves the
+/// registers. If the registers can't be read the process is detached again
+/// instead of being left stopped under Tatu.
+fn attach_and_save_regs(pid: Pid) -> Result<user_regs_struct, AllocError> {
+    crate::memory::attach_stopped(pid)?;
+    match ptrace::getregs(pid) {
+        Ok(regs) => Ok(regs),
+        Err(e) => {
+            let _ = ptrace::detach(pid, None);
+            Err(e.into())
+        }
     }
 }
 
