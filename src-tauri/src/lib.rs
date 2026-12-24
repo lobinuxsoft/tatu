@@ -12,6 +12,7 @@ mod egs_download;
 mod gog_account;
 mod gog_download;
 mod hltb;
+mod http;
 mod installed;
 mod inventory;
 mod non_steam_lookup;

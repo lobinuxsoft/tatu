@@ -6,10 +6,14 @@ import { renderFormatConfirm } from "./format_cartridge.js";
 // Guards against a leaked timer if the modal is closed mid-poll or a second
 // install is started on top of one already running.
 let pollTimer = null;
+// Bumped on every start/stop: a poll answer (or a trigger_install answer)
+// that arrives for an older run is dropped instead of acting on this one.
+let pollRun = 0;
 
 export async function openCartridgeModal(gameId) {
   const game = state.G.find(g => g.id === gameId);
   if (!game) return;
+  stopPolling();
   document.getElementById("cartridgeOverlay").classList.remove("hidden");
 
   // A manifest already on a connected cartridge is real evidence an install
@@ -36,8 +40,9 @@ export function closeCartridgeModal() {
 }
 
 function stopPolling() {
+  pollRun++;
   if (pollTimer) {
-    clearInterval(pollTimer);
+    clearTimeout(pollTimer);
     pollTimer = null;
   }
 }
@@ -220,26 +225,38 @@ function showInstall(gameId, gameName, mountPoint) {
   const el = body();
   el.innerHTML = `<div class="loading"><div class="spinner"></div><br>Iniciando instalación en Steam...</div>`;
 
+  stopPolling();
+  const run = pollRun;
   invoke("trigger_install", { appId: gameId })
     .then(() => {
+      // Closed or replaced while Steam was being asked to install.
+      if (run !== pollRun) return;
       el.innerHTML =
         `<div class="loading"><div class="spinner"></div><br>Instalando "${esc(gameName)}"... ` +
         `seguí el progreso en la ventana de Steam.</div>`;
-      stopPolling();
-      pollTimer = setInterval(async () => {
+      // One poll at a time: the next one is scheduled only after this one
+      // answers, so a slow USB read can't run finishInstall twice.
+      const tick = async () => {
+        pollTimer = null;
         try {
           const done = await invoke("poll_install_status", { appId: gameId, mountPoint });
+          if (run !== pollRun) return;
           if (done) {
             stopPolling();
             await finishInstall(gameId, gameName, mountPoint);
+            return;
           }
+          pollTimer = setTimeout(tick, 2500);
         } catch (e) {
+          if (run !== pollRun) return;
           stopPolling();
           el.innerHTML = `<div class="cartridge-warn">Error verificando la instalación: ${esc(String(e))}</div>`;
         }
-      }, 2500);
+      };
+      pollTimer = setTimeout(tick, 2500);
     })
     .catch(e => {
+      if (run !== pollRun) return;
       el.innerHTML = `<div class="cartridge-warn">${esc(String(e))}</div>`;
     });
 }

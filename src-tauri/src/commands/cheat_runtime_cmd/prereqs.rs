@@ -79,29 +79,32 @@ pub struct InstallResult {
 
 /// Install a specific prereq for `app_id`. `kind` matches the discriminant
 /// surfaced by [`cheat_runtime_prereqs_check`] (e.g. `"reframework"`).
-/// Synchronous — the frontend already shows a spinner; running this on
-/// a worker thread inside Tauri would add complexity for no win since the
-/// download is short (6-12 MB ≈ seconds) and Tauri commands already run
-/// off the UI thread.
+/// Runs on a worker thread: a non-async Tauri command runs on the main
+/// thread, so the 6-12 MB download used to freeze every window.
 #[tauri::command]
-pub fn cheat_runtime_prereqs_install(
+pub async fn cheat_runtime_prereqs_install(
     app_id: String,
     kind: String,
 ) -> Result<InstallResult, String> {
-    let game_dir = find_install_path(&app_id).map_err(|e| e.to_string())?;
-    match kind.as_str() {
-        "reframework" => {
-            let info = install_reframework(&game_dir).map_err(|e| e.to_string())?;
-            Ok(InstallResult {
-                kind,
-                dll_path: info.dll_path,
-                size_bytes: info.size_bytes,
-                release_tag: info.release_tag,
-                backed_up: info.backed_up,
-            })
+    // Runs off the main thread: a sync command blocks every window.
+    tauri::async_runtime::spawn_blocking(move || -> Result<InstallResult, String> {
+        let game_dir = find_install_path(&app_id).map_err(|e| e.to_string())?;
+        match kind.as_str() {
+            "reframework" => {
+                let info = install_reframework(&game_dir).map_err(|e| e.to_string())?;
+                Ok(InstallResult {
+                    kind,
+                    dll_path: info.dll_path,
+                    size_bytes: info.size_bytes,
+                    release_tag: info.release_tag,
+                    backed_up: info.backed_up,
+                })
+            }
+            other => Err(format!("unknown prereq kind {other:?}")),
         }
-        other => Err(format!("unknown prereq kind {other:?}")),
-    }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Drop the Mono collector (`winhttp.dll`) next to `app_id`'s game exe.

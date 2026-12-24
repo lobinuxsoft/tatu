@@ -32,7 +32,8 @@ pub(super) struct SteamStoreDrm {
 /// Query Steam Store appdetails and extract DRM-related fields.
 pub(super) fn fetch_from_steam(app_id: u64) -> Option<SteamStoreDrm> {
     let url = format!("{STEAM_APPDETAILS}?appids={app_id}&l=english");
-    let body: serde_json::Value = ureq::get(&url)
+    let body: serde_json::Value = crate::http::agent()
+        .get(&url)
         .header("User-Agent", USER_AGENT)
         .call()
         .ok()?
@@ -79,6 +80,9 @@ pub fn login_pcgw(username: &str, bot_password: &str) -> Option<ureq::Agent> {
     let agent = ureq::Agent::new_with_config(
         ureq::config::Config::builder()
             .user_agent(USER_AGENT)
+            // Without these a stalled PCGW blocked its caller forever.
+            .timeout_connect(Some(std::time::Duration::from_secs(15)))
+            .timeout_global(Some(std::time::Duration::from_secs(30)))
             .build(),
     );
 

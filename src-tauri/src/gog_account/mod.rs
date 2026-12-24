@@ -156,7 +156,8 @@ fn fetch_owned_ids(access_token: &str) -> Result<Vec<u64>, String> {
     loop {
         let url =
             format!("https://embed.gog.com/account/getFilteredProducts?mediaType=1&page={page}");
-        let mut response = ureq::get(&url)
+        let mut response = crate::http::agent()
+            .get(&url)
             .header("User-Agent", USER_AGENT)
             .header("Authorization", &format!("Bearer {access_token}"))
             .call()
@@ -210,7 +211,8 @@ fn fetch_owned_ids(access_token: &str) -> Result<Vec<u64>, String> {
 fn get_json_retrying(url: &str) -> Option<serde_json::Value> {
     const ATTEMPTS: u32 = 3;
     for attempt in 1..=ATTEMPTS {
-        let body = ureq::get(url)
+        let body = crate::http::agent()
+            .get(url)
             .header("User-Agent", USER_AGENT)
             .call()
             .ok()
@@ -322,7 +324,11 @@ pub fn fetch_extra_details(id: u64) -> GogExtraDetails {
 fn fetch_description_and_screenshots(id: u64) -> GogExtraDetails {
     let mut out = GogExtraDetails::default();
     let url = format!("https://api.gog.com/products/{id}?expand=description,screenshots");
-    let Ok(mut response) = ureq::get(&url).header("User-Agent", USER_AGENT).call() else {
+    let Ok(mut response) = crate::http::agent()
+        .get(&url)
+        .header("User-Agent", USER_AGENT)
+        .call()
+    else {
         return out;
     };
     let Ok(body) = response.body_mut().read_json::<serde_json::Value>() else {

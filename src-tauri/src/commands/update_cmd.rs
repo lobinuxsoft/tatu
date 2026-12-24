@@ -164,6 +164,13 @@ pub async fn update_install(app: AppHandle, busy: State<'_, UpdateBusy>) -> Resu
                         }
                     })
                     .map_err(|e| e.to_string())?;
+                // The download can take minutes: something may have started
+                // since the check above. Restarting now would cut it short.
+                if let Some(what) = work_in_progress(&worker) {
+                    return Err(format!(
+                        "Ahora no: {what}. Actualizá cuando termine, Tatu se reinicia al instalar"
+                    ));
+                }
                 let _ = worker.emit(
                     "update-progress",
                     Progress {

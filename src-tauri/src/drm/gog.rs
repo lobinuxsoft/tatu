@@ -44,7 +44,11 @@ fn confirmed_on_gog(steam_title: &str) -> bool {
         "{GOG_CATALOG_API}?query=like:{}&limit=10",
         urlencoding::encode(steam_title)
     );
-    let Ok(mut response) = ureq::get(&url).header("User-Agent", USER_AGENT).call() else {
+    let Ok(mut response) = crate::http::agent()
+        .get(&url)
+        .header("User-Agent", USER_AGENT)
+        .call()
+    else {
         return false;
     };
     let Ok(body) = response.body_mut().read_json::<serde_json::Value>() else {
