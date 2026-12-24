@@ -40,16 +40,3 @@ export const gLetter = n => {
   const f = n.charAt(0).toUpperCase();
   return /[A-Z]/.test(f) ? f : "#";
 };
-
-// Runs `fn` once on the next animation frame, however many times it was
-// asked for before then. Bulk progress events (DRM for 500+ games) used to
-// rebuild the whole list once per event.
-const queuedRenders = new Set();
-export function renderSoon(fn) {
-  if (queuedRenders.has(fn)) return;
-  queuedRenders.add(fn);
-  requestAnimationFrame(() => {
-    queuedRenders.delete(fn);
-    fn();
-  });
-}

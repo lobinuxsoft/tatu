@@ -1,10 +1,23 @@
 import { invoke, listen } from "./tauri.js";
 import { state } from "./state.js";
-import { formatBytes, renderSoon } from "./utils.js";
+import { formatBytes } from "./utils.js";
 import { renderSteam } from "./render/steam.js";
 import { renderNonSteam } from "./render/nonsteam.js";
 import { renderGog } from "./render/gog.js";
 import { renderEgs } from "./render/egs.js";
+
+// Runs `fn` once on the next animation frame, however many times it was
+// asked for before then. Bulk progress events (DRM for 500+ games) used to
+// rebuild the whole list once per event.
+const queuedRenders = new Set();
+function renderSoon(fn) {
+  if (queuedRenders.has(fn)) return;
+  queuedRenders.add(fn);
+  requestAnimationFrame(() => {
+    queuedRenders.delete(fn);
+    fn();
+  });
+}
 
 export async function doSync() {
   const btn = document.getElementById("syncBtn");
