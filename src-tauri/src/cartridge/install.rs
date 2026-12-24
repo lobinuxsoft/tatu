@@ -200,8 +200,8 @@ pub fn uninstall_from_cartridge(mount_point: &Path, app_id: u64) -> Result<(), S
     let manifest = appmanifest_path(mount_point, app_id);
     let content = fs::read_to_string(&manifest)
         .map_err(|e| format!("Cannot read {}: {e}", manifest.display()))?;
-    let installdir = acf_field(&content, "installdir")
-        .ok_or_else(|| format!("{} has no installdir field", manifest.display()))?;
+    let installdir = acf_installdir(&content)
+        .ok_or_else(|| format!("{} has no usable installdir field", manifest.display()))?;
 
     let install_dir = mount_point
         .join("steamapps")
@@ -231,6 +231,19 @@ pub(super) fn acf_field(content: &str, field: &str) -> Option<String> {
     Some(re.captures(content)?[1].to_string())
 }
 
+/// The `installdir` of an ACF, only when it is one plain folder name. The
+/// result is joined under `steamapps/common/` and deleted or written into:
+/// an empty value would mean every game on the cartridge, and `..` or an
+/// absolute path would leave it.
+pub(super) fn acf_installdir(content: &str) -> Option<String> {
+    let dir = acf_field(content, "installdir")?;
+    let mut parts = Path::new(&dir).components();
+    match (parts.next(), parts.next()) {
+        (Some(std::path::Component::Normal(_)), None) => Some(dir),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,6 +271,7 @@ mod tests {
     fn installdir_is_read_from_the_manifest() {
         let acf = r#""AppState" { "appid" "1" "installdir" "DOOM" "StateFlags" "4" }"#;
         assert_eq!(acf_field(acf, "installdir").as_deref(), Some("DOOM"));
+        assert_eq!(acf_installdir(acf).as_deref(), Some("DOOM"));
     }
 
     #[test]
@@ -381,5 +395,13 @@ mod tests {
 
         let marker = read_marker(dir.path()).unwrap();
         assert!(marker.apps.is_empty());
+    }
+
+    #[test]
+    fn installdir_must_be_one_plain_folder() {
+        for bad in ["", "..", "../x", "/etc", "a/b"] {
+            let acf = format!(r#""AppState" {{ "installdir" "{bad}" }}"#);
+            assert_eq!(acf_installdir(&acf), None, "{bad:?}");
+        }
     }
 }

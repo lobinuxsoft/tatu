@@ -213,6 +213,7 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    #[cfg(test)]
     pub(super) fn chunk_by_guid(&self, guid: &[u32; 4]) -> Option<&ChunkInfo> {
         self.chunks.iter().find(|c| &c.guid == guid)
     }

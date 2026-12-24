@@ -127,7 +127,12 @@ fn ensure_cached() -> Result<PathBuf, String> {
     // address; nothing here needs IPv6 specifically.
     let agent = ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(30)))
+            // Not `timeout_global`: that budget also covers the body, so a
+            // ~500 MB Proton download on anything slower than ~15 MB/s
+            // always timed out. `timeout_per_read` only fires on a stall.
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            .timeout_per_read(Some(Duration::from_secs(60)))
             .ip_family(ureq::config::IpFamily::Ipv4Only)
             .build(),
     );
@@ -295,10 +300,21 @@ fn write_runtime_archive(src: &Path, out: &Path) -> Result<(), String> {
 /// vendored assets (Kenney icons, Google Fonts) fetched over HTTPS.
 fn download_umu_run(agent: &ureq::Agent, cache: &Path) -> Result<(), String> {
     let tmp = cache.join("umu-launcher.tar");
-    download_to_file(agent, UMU_RUN_URL, &tmp)?;
-    extract_tar_member(&tmp, "umu/umu-run", &cache.join("umu-run"))?;
+    download_to_file(agent, UMU_RUN_URL, &tmp, |_| Ok(()))?;
+    // Extracted under a temporary name: `umu-run` existing is what makes
+    // later runs skip this step, so it must only appear once complete.
+    let part = cache.join("umu-run.part");
+    let result = extract_tar_member(&tmp, "umu/umu-run", &part)
+        .and_then(|()| make_executable(&part))
+        .and_then(|()| {
+            fs::rename(&part, cache.join("umu-run"))
+                .map_err(|e| format!("Cannot finalize umu-run: {e}"))
+        });
     fs::remove_file(&tmp).ok();
-    make_executable(&cache.join("umu-run"))
+    if result.is_err() {
+        fs::remove_file(&part).ok();
+    }
+    result
 }
 
 /// Resolves the current sniper/steamrt4 build the same way umu-run itself
@@ -331,8 +347,12 @@ fn download_runtime(agent: &ureq::Agent, cache: &Path) -> Result<(), String> {
         .to_string();
 
     let dest = cache.join(RUNTIME_ARCHIVE);
-    download_to_file(agent, &format!("{base}/{version}/{RUNTIME_ARCHIVE}"), &dest)?;
-    verify_sha256(&dest, &expected)
+    download_to_file(
+        agent,
+        &format!("{base}/{version}/{RUNTIME_ARCHIVE}"),
+        &dest,
+        |part| verify_sha256(part, &expected),
+    )
 }
 
 fn download_and_verify_sha512(
@@ -356,30 +376,71 @@ fn download_and_verify_sha512(
         .to_string();
 
     let dest = cache.join(filename);
-    download_to_file(agent, url, &dest)?;
-    verify_sha512(&dest, &expected)
+    download_to_file(agent, url, &dest, |part| verify_sha512(part, &expected))
 }
 
-fn download_to_file(agent: &ureq::Agent, url: &str, dest: &Path) -> Result<(), String> {
+/// Downloads `url` to `dest` through a `.part` file. `verify` checks the
+/// `.part` before it is renamed: the cache trusts any file that exists under
+/// its final name, so a corrupt or truncated download must never get there
+/// (it used to, and was then skipped and copied onto every cartridge).
+fn download_to_file(
+    agent: &ureq::Agent,
+    url: &str,
+    dest: &Path,
+    verify: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let tmp = dest.with_extension("part");
-    let mut reader = agent
-        .get(url)
-        .call()
-        .map_err(|e| format!("Download failed for {url}: {e}"))?
-        .into_body()
-        .into_reader();
-    let mut writer = BufWriter::new(
-        File::create(&tmp).map_err(|e| format!("Cannot create {}: {e}", tmp.display()))?,
-    );
-    io::copy(&mut reader, &mut writer).map_err(|e| format!("Download write failed: {e}"))?;
-    drop(writer);
-    fs::rename(&tmp, dest).map_err(|e| format!("Cannot finalize {}: {e}", dest.display()))
+    let result = (|| {
+        let mut reader = agent
+            .get(url)
+            .call()
+            .map_err(|e| format!("Download failed for {url}: {e}"))?
+            .into_body()
+            .into_reader();
+        let mut writer = BufWriter::new(
+            File::create(&tmp).map_err(|e| format!("Cannot create {}: {e}", tmp.display()))?,
+        );
+        io::copy(&mut reader, &mut writer).map_err(|e| format!("Download write failed: {e}"))?;
+        // `drop` would throw away the last flush's error (disk full).
+        let file = writer
+            .into_inner()
+            .map_err(|e| format!("Download write failed: {e}"))?;
+        file.sync_all()
+            .map_err(|e| format!("Download write failed: {e}"))?;
+        drop(file);
+        verify(&tmp)?;
+        fs::rename(&tmp, dest).map_err(|e| format!("Cannot finalize {}: {e}", dest.display()))
+    })();
+    if result.is_err() {
+        fs::remove_file(&tmp).ok();
+    }
+    result
+}
+
+/// Hashes a file in pieces: Proton alone is ~500 MB, too much to read whole.
+fn hash_file<D: sha2::Digest>(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let mut file = File::open(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let mut hasher = D::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(buf.get(..n).unwrap_or_default());
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 fn verify_sha256(path: &Path, expected: &str) -> Result<(), String> {
-    use sha2::{Digest, Sha256};
-    let bytes = fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-    let actual = format!("{:x}", Sha256::digest(&bytes));
+    let actual = hash_file::<sha2::Sha256>(path)?;
     (actual == expected).then_some(()).ok_or_else(|| {
         format!(
             "Checksum mismatch for {}: expected {expected}, got {actual}",
@@ -389,9 +450,7 @@ fn verify_sha256(path: &Path, expected: &str) -> Result<(), String> {
 }
 
 fn verify_sha512(path: &Path, expected: &str) -> Result<(), String> {
-    use sha2::{Digest, Sha512};
-    let bytes = fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-    let actual = format!("{:x}", Sha512::digest(&bytes));
+    let actual = hash_file::<sha2::Sha512>(path)?;
     (actual == expected).then_some(()).ok_or_else(|| {
         format!(
             "Checksum mismatch for {}: expected {expected}, got {actual}",

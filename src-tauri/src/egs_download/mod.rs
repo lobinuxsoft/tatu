@@ -403,7 +403,19 @@ pub fn download_game(
         return Err("no CDN mirror available for chunk downloads".to_string());
     }
 
+    // A chunk stays in memory only until the last file part that reads it
+    // has been written. The old "clear after 64 chunks, checked per file"
+    // cap let one big .pak (thousands of ~1 MB chunks) pile up in RAM until
+    // that file ended, and re-downloaded chunks a later file still needed.
     let mut chunk_cache: HashMap<[u32; 4], Vec<u8>> = HashMap::new();
+    let mut parts_left: HashMap<[u32; 4], usize> = HashMap::new();
+    for file in &manifest.files {
+        for part in &file.chunk_parts {
+            *parts_left.entry(part.guid).or_insert(0) += 1;
+        }
+    }
+    let chunk_index: HashMap<[u32; 4], &ChunkInfo> =
+        manifest.chunks.iter().map(|c| (c.guid, c)).collect();
 
     for file in &manifest.files {
         if !on_progress(file) {
@@ -423,7 +435,7 @@ pub fn download_game(
             // express (`or_insert_with` requires an infallible closure).
             #[allow(clippy::map_entry)]
             if !chunk_cache.contains_key(&part.guid) {
-                let chunk_info = manifest.chunk_by_guid(&part.guid).ok_or_else(|| {
+                let chunk_info = *chunk_index.get(&part.guid).ok_or_else(|| {
                     format!("file {} references unknown chunk guid", file.filename)
                 })?;
                 let payload = download_chunk(mirrors, manifest, chunk_info)?;
@@ -442,6 +454,12 @@ pub fn download_game(
             };
             out.write_all(bytes)
                 .map_err(|e| format!("write {dest_path:?} failed: {e}"))?;
+            if let Some(left) = parts_left.get_mut(&part.guid) {
+                *left = left.saturating_sub(1);
+                if *left == 0 {
+                    chunk_cache.remove(&part.guid);
+                }
+            }
         }
 
         #[cfg(unix)]
@@ -452,16 +470,6 @@ pub fn download_game(
                 perms.set_mode(perms.mode() | 0o111);
                 let _ = fs::set_permissions(&dest_path, perms);
             }
-        }
-
-        // Chunks are large (typically ~1MB uncompressed) and mostly
-        // consumed sequentially file-by-file — dropping the cache once a
-        // chunk's last-referencing file is written would need a reference
-        // count per chunk to do precisely; simpler and still bounded: cap
-        // the cache at a size where re-downloading an evicted chunk stays
-        // rare rather than tracking exact reuse.
-        if chunk_cache.len() > 64 {
-            chunk_cache.clear();
         }
     }
 

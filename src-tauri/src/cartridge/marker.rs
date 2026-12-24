@@ -165,6 +165,39 @@ fn compute_checksum(
         .collect()
 }
 
+/// Every read-modify-write of a marker holds this. GOG/EGS download threads,
+/// "Gestionar cartucho" and the DRM refresh can all add apps at the same
+/// time, and two interleaved rewrites lost one of them: the game stayed on
+/// the drive but vanished from the list.
+static EDIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Writes the marker through a temporary file and a rename. A plain
+/// in-place write that was cut short (drive unplugged, crash) left a torn
+/// JSON whose checksum then failed, so the drive was offered for
+/// formatting.
+fn persist(mount_point: &Path, marker: &CartridgeMarker) -> Result<(), String> {
+    use std::io::Write;
+    let json = serde_json::to_string_pretty(marker).map_err(|e| e.to_string())?;
+    let target = mount_point.join(MARKER_FILENAME);
+    let tmp = mount_point.join(format!("{MARKER_FILENAME}.tmp"));
+    let written = (|| -> std::io::Result<()> {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(json.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp, &target)?;
+        #[cfg(unix)]
+        if let Ok(dir) = fs::File::open(mount_point) {
+            let _ = dir.sync_all();
+        }
+        Ok(())
+    })();
+    written.map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Cannot write {MARKER_FILENAME}: {e}")
+    })
+}
+
 /// Read and parse the marker at a drive's root, if present, valid JSON, and
 /// internally consistent (label + checksum check out).
 pub fn read_marker(mount_point: &Path) -> Option<CartridgeMarker> {
@@ -195,9 +228,7 @@ pub fn list_apps(mount_point: &Path) -> Result<Vec<CartridgeApp>, String> {
 #[allow(dead_code)]
 pub fn write_marker(mount_point: &Path) -> Result<(), String> {
     let marker = CartridgeMarker::new(Vec::new(), now_secs());
-    let json = serde_json::to_string_pretty(&marker).map_err(|e| e.to_string())?;
-    fs::write(mount_point.join(MARKER_FILENAME), json)
-        .map_err(|e| format!("Cannot write {MARKER_FILENAME}: {e}"))
+    persist(mount_point, &marker)
 }
 
 /// Add (or replace, by app_id) one app entry on an existing cartridge's
@@ -205,15 +236,16 @@ pub fn write_marker(mount_point: &Path) -> Result<(), String> {
 /// preserved from the old file. Called once #195's `poll_install_status`
 /// sees Steam report the install fully done.
 pub fn add_app(mount_point: &Path, app: CartridgeApp) -> Result<(), String> {
+    let _guard = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut marker = read_marker(mount_point)
         .ok_or_else(|| format!("{} has no valid cartridge marker", mount_point.display()))?;
     marker.apps.retain(|a| a.app_id != app.app_id);
     marker.apps.push(app);
 
     let rebuilt = CartridgeMarker::new(marker.apps, marker.created_at);
-    let json = serde_json::to_string_pretty(&rebuilt).map_err(|e| e.to_string())?;
-    fs::write(mount_point.join(MARKER_FILENAME), json)
-        .map_err(|e| format!("Cannot write {MARKER_FILENAME}: {e}"))
+    persist(mount_point, &rebuilt)
 }
 
 /// Drops `ids` from the marker's app list, if present, and rewrites it —
@@ -224,6 +256,9 @@ pub fn add_app(mount_point: &Path, app: CartridgeApp) -> Result<(), String> {
 /// appids), not for a player-initiated uninstall (`uninstall_from_cartridge`
 /// deletes the real files too, a very different operation).
 pub fn remove_apps(mount_point: &Path, ids: &[u64]) -> Result<(), String> {
+    let _guard = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some(marker) = read_marker(mount_point) else {
         return Ok(());
     };
@@ -236,9 +271,7 @@ pub fn remove_apps(mount_point: &Path, ids: &[u64]) -> Result<(), String> {
         .filter(|a| !ids.contains(&a.app_id))
         .collect();
     let rebuilt = CartridgeMarker::new(kept, marker.created_at);
-    let json = serde_json::to_string_pretty(&rebuilt).map_err(|e| e.to_string())?;
-    fs::write(mount_point.join(MARKER_FILENAME), json)
-        .map_err(|e| format!("Cannot write {MARKER_FILENAME}: {e}"))
+    persist(mount_point, &rebuilt)
 }
 
 /// Flip `standalone` on an already-recorded app, record its resolved main
@@ -246,6 +279,9 @@ pub fn remove_apps(mount_point: &Path, ids: &[u64]) -> Result<(), String> {
 /// injection finishes for that app; errors if the app was never recorded by
 /// #195's `add_app` in the first place.
 pub fn set_standalone(mount_point: &Path, app_id: u64, exe_path: String) -> Result<(), String> {
+    let _guard = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut marker = read_marker(mount_point)
         .ok_or_else(|| format!("{} has no valid cartridge marker", mount_point.display()))?;
     let Some(app) = marker.apps.iter_mut().find(|a| a.app_id == app_id) else {
@@ -257,9 +293,7 @@ pub fn set_standalone(mount_point: &Path, app_id: u64, exe_path: String) -> Resu
     app.exe_path = exe_path;
 
     let rebuilt = CartridgeMarker::new(marker.apps, marker.created_at);
-    let json = serde_json::to_string_pretty(&rebuilt).map_err(|e| e.to_string())?;
-    fs::write(mount_point.join(MARKER_FILENAME), json)
-        .map_err(|e| format!("Cannot write {MARKER_FILENAME}: {e}"))
+    persist(mount_point, &rebuilt)
 }
 
 /// Rewrite the app list in caller-supplied order and persist it (#272) — the
@@ -271,6 +305,9 @@ pub fn set_standalone(mount_point: &Path, app_id: u64, exe_path: String) -> Resu
 /// (an app got added/removed by another flow since it was fetched), and
 /// silently dropping or duplicating entries would be worse than refusing.
 pub fn reorder_apps(mount_point: &Path, order: &[u64]) -> Result<(), String> {
+    let _guard = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let marker = read_marker(mount_point)
         .ok_or_else(|| format!("{} has no valid cartridge marker", mount_point.display()))?;
 
@@ -295,9 +332,7 @@ pub fn reorder_apps(mount_point: &Path, order: &[u64]) -> Result<(), String> {
     }
 
     let rebuilt = CartridgeMarker::new(reordered, marker.created_at);
-    let json = serde_json::to_string_pretty(&rebuilt).map_err(|e| e.to_string())?;
-    fs::write(mount_point.join(MARKER_FILENAME), json)
-        .map_err(|e| format!("Cannot write {MARKER_FILENAME}: {e}"))
+    persist(mount_point, &rebuilt)
 }
 
 #[allow(dead_code)]
