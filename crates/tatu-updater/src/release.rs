@@ -129,14 +129,15 @@ pub fn parse_release(json: &str) -> Result<Release> {
     })
 }
 
-/// An agent fit for both the API call and a ~170 MB download: bounded
-/// connect and first-byte waits, but no global timeout that would cut a slow
-/// download short.
+/// An agent fit for both the API call and a ~170 MB download. Only silence
+/// ends a call: 60 s without a connection, an answer or data, starting over
+/// with every read, so a slow download goes on while data keeps arriving
+/// (it used to have no limit at all once the body started).
 pub fn agent(user_agent: &str) -> ureq::Agent {
     ureq::Agent::config_builder()
         .user_agent(user_agent)
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_connect(Some(Duration::from_secs(60)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
         .build()
         .new_agent()
 }

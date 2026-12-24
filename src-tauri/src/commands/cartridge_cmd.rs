@@ -21,13 +21,20 @@ pub fn has_cartridge_structure(mount_point: String) -> bool {
 /// Every app already recorded on this cartridge — feeds the "Gestionar
 /// cartucho" screen, independent of any one game's install flow.
 #[tauri::command]
-pub fn list_cartridge_apps(mount_point: String) -> Result<Vec<cartridge::CartridgeApp>, String> {
-    let path = Path::new(&mount_point);
-    // Reconciles the marker against Steam's own manifests first (#244) — a
-    // game installed directly through Steam, rather than this app's own
-    // per-game flow, never touched the marker at all otherwise.
-    cartridge::sync_marker_with_installed_apps(path)?;
-    cartridge::list_apps(path)
+pub async fn list_cartridge_apps(
+    mount_point: String,
+) -> Result<Vec<cartridge::CartridgeApp>, String> {
+    // Runs off the main thread: a sync command blocks every window.
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<cartridge::CartridgeApp>, String> {
+        let path = Path::new(&mount_point);
+        // Reconciles the marker against Steam's own manifests first (#244) — a
+        // game installed directly through Steam, rather than this app's own
+        // per-game flow, never touched the marker at all otherwise.
+        cartridge::sync_marker_with_installed_apps(path)?;
+        cartridge::list_apps(path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Every app recorded on any removable drive that's currently a valid
@@ -117,28 +124,35 @@ pub async fn find_pending_cartridge(app_id: u64) -> Result<Option<String>, Strin
 /// "fully installed" flag, recording the app on the #193 marker (with its
 /// already-classified DRM preservability) the moment it flips.
 #[tauri::command]
-pub fn poll_install_status(
-    state: State<'_, SharedState>,
+pub async fn poll_install_status(
+    app: tauri::AppHandle,
     app_id: u64,
     mount_point: String,
 ) -> Result<bool, String> {
-    let (name, preservability) = {
-        let s = state.lock().map_err(|e| e.to_string())?;
-        let name = s
-            .games
-            .iter()
-            .find(|g| g.id == app_id)
-            .map(|g| g.name.clone())
-            .unwrap_or_default();
-        let preservability = s
-            .drm_cache
-            .get(&app_id)
-            .map(|info| info.preservability.clone())
-            .unwrap_or_default();
-        (name, preservability)
-    };
+    // Runs off the main thread: a sync command blocks every window.
+    let handle = app;
+    tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
+        let state: tauri::State<'_, SharedState> = handle.state();
+        let (name, preservability) = {
+            let s = state.lock().map_err(|e| e.to_string())?;
+            let name = s
+                .games
+                .iter()
+                .find(|g| g.id == app_id)
+                .map(|g| g.name.clone())
+                .unwrap_or_default();
+            let preservability = s
+                .drm_cache
+                .get(&app_id)
+                .map(|info| info.preservability.clone())
+                .unwrap_or_default();
+            (name, preservability)
+        };
 
-    cartridge::poll_install_status(app_id, Path::new(&mount_point), &name, preservability)
+        cartridge::poll_install_status(app_id, Path::new(&mount_point), &name, preservability)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Swaps in the vendored Goldberg emulator for an `Easy`-classified app
@@ -146,41 +160,47 @@ pub fn poll_install_status(
 /// resources (`vendor/goldberg/`) rather than compiled into the binary —
 /// see #199.
 #[tauri::command]
-pub fn inject_goldberg(
+pub async fn inject_goldberg(
     app: AppHandle,
-    state: State<'_, SharedState>,
     app_id: u64,
     mount_point: String,
 ) -> Result<(), String> {
-    let (preservability, steam_id) = {
-        let s = state.lock().map_err(|e| e.to_string())?;
-        let preservability = s
-            .drm_cache
-            .get(&app_id)
-            .map(|info| info.preservability.clone())
-            .unwrap_or_default();
-        (preservability, s.steam_id.clone())
-    };
+    // Runs off the main thread: a sync command blocks every window.
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let state: tauri::State<'_, SharedState> = handle.state();
+        let (preservability, steam_id) = {
+            let s = state.lock().map_err(|e| e.to_string())?;
+            let preservability = s
+                .drm_cache
+                .get(&app_id)
+                .map(|info| info.preservability.clone())
+                .unwrap_or_default();
+            (preservability, s.steam_id.clone())
+        };
 
-    let template_x86 = app
-        .path()
-        .resolve("vendor/goldberg/x86/steam_api.dll", BaseDirectory::Resource)
-        .map_err(|e| e.to_string())?;
-    let template_x64 = app
-        .path()
-        .resolve(
-            "vendor/goldberg/x64/steam_api64.dll",
-            BaseDirectory::Resource,
+        let template_x86 = app
+            .path()
+            .resolve("vendor/goldberg/x86/steam_api.dll", BaseDirectory::Resource)
+            .map_err(|e| e.to_string())?;
+        let template_x64 = app
+            .path()
+            .resolve(
+                "vendor/goldberg/x64/steam_api64.dll",
+                BaseDirectory::Resource,
+            )
+            .map_err(|e| e.to_string())?;
+        cartridge::inject_goldberg(
+            Path::new(&mount_point),
+            app_id,
+            preservability,
+            &template_x86,
+            &template_x64,
+            &steam_id,
         )
-        .map_err(|e| e.to_string())?;
-    cartridge::inject_goldberg(
-        Path::new(&mount_point),
-        app_id,
-        preservability,
-        &template_x86,
-        &template_x64,
-        &steam_id,
-    )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Re-classifies every app already on this cartridge and injects Goldberg
@@ -190,46 +210,58 @@ pub fn inject_goldberg(
 /// each app touched, so "Desconocido" in the Steam tab gets fixed too, not
 /// just the cartridge marker.
 #[tauri::command]
-pub fn refresh_cartridge_drm(
+pub async fn refresh_cartridge_drm(
     app: AppHandle,
-    state: State<'_, SharedState>,
     mount_point: String,
 ) -> Result<Vec<cartridge::PrepareDrmResult>, String> {
-    let template_x86 = app
-        .path()
-        .resolve("vendor/goldberg/x86/steam_api.dll", BaseDirectory::Resource)
-        .map_err(|e| e.to_string())?;
-    let template_x64 = app
-        .path()
-        .resolve(
-            "vendor/goldberg/x64/steam_api64.dll",
-            BaseDirectory::Resource,
-        )
-        .map_err(|e| e.to_string())?;
-    let (pcgw_agent, steam_id) = {
-        let s = state.lock().map_err(|e| e.to_string())?;
-        (
-            drm::login_pcgw(&s.pcgw_username, &s.pcgw_bot_password),
-            s.steam_id.clone(),
-        )
-    };
-    let results = cartridge::refresh_drm_and_inject(
-        Path::new(&mount_point),
-        &template_x86,
-        &template_x64,
-        pcgw_agent.as_ref(),
-        &steam_id,
-    )?;
+    // Runs off the main thread: a sync command blocks every window.
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(
+        move || -> Result<Vec<cartridge::PrepareDrmResult>, String> {
+            let state: tauri::State<'_, SharedState> = handle.state();
+            let template_x86 = app
+                .path()
+                .resolve("vendor/goldberg/x86/steam_api.dll", BaseDirectory::Resource)
+                .map_err(|e| e.to_string())?;
+            let template_x64 = app
+                .path()
+                .resolve(
+                    "vendor/goldberg/x64/steam_api64.dll",
+                    BaseDirectory::Resource,
+                )
+                .map_err(|e| e.to_string())?;
+            let (pcgw_username, pcgw_bot_password, steam_id) = {
+                let s = state.lock().map_err(|e| e.to_string())?;
+                (
+                    s.pcgw_username.clone(),
+                    s.pcgw_bot_password.clone(),
+                    s.steam_id.clone(),
+                )
+            };
+            // Logged in after the lock is released: two HTTP calls to PCGW must not
+            // hold every other command waiting.
+            let pcgw_agent = drm::login_pcgw(&pcgw_username, &pcgw_bot_password);
+            let results = cartridge::refresh_drm_and_inject(
+                Path::new(&mount_point),
+                &template_x86,
+                &template_x64,
+                pcgw_agent.as_ref(),
+                &steam_id,
+            )?;
 
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    for result in &results {
-        if let Some(info) = &result.drm_info {
-            s.drm_cache.insert(result.app_id, info.clone());
-        }
-    }
-    s.save();
+            let mut s = state.lock().map_err(|e| e.to_string())?;
+            for result in &results {
+                if let Some(info) = &result.drm_info {
+                    s.drm_cache.insert(result.app_id, info.clone());
+                }
+            }
+            s.save();
 
-    Ok(results)
+            Ok(results)
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Caches this app's SteamGridDB cover art onto the cartridge (#205). Best
@@ -445,13 +477,18 @@ pub async fn ensure_symlinks(mount_point: String) -> Result<cartridge::SymlinksO
 /// (Steam rewrites its own config files on exit).
 #[cfg(unix)]
 #[tauri::command]
-pub fn force_proton_compat(app_id: u64) -> Result<(), String> {
-    // Closes Steam itself rather than asking the user to do it by hand
-    // (confusing live, 2026-08-29) — Tatu already knows exactly why this
-    // needs Steam closed, so it just does it. Relaunches on its own the
-    // moment `trigger_install` opens the next `steam://` URI.
-    crate::steam::stop_steam_for_config_edit().map_err(|e| e.to_string())?;
-    crate::steam::force_proton_compat(&app_id.to_string()).map_err(|e| e.to_string())
+pub async fn force_proton_compat(app_id: u64) -> Result<(), String> {
+    // Runs off the main thread: a sync command blocks every window.
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        // Closes Steam itself rather than asking the user to do it by hand
+        // (confusing live, 2026-08-29) — Tatu already knows exactly why this
+        // needs Steam closed, so it just does it. Relaunches on its own the
+        // moment `trigger_install` opens the next `steam://` URI.
+        crate::steam::stop_steam_for_config_edit().map_err(|e| e.to_string())?;
+        crate::steam::force_proton_compat(&app_id.to_string()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Removes one game's files and marker entry from the cartridge (#382).

@@ -28,7 +28,6 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use cheat_runtime::{UnityBackend, detect_unity_backend};
 use serde::Deserialize;
@@ -184,7 +183,8 @@ pub fn install_mono_collector(game_dir: &Path) -> Result<InstalledInfo, PrereqEr
 
 fn fetch_latest_release() -> Result<ReleasePayload, PrereqError> {
     let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(30)))
+        .timeout_connect(Some(crate::http::IDLE))
+        .timeout_per_read(Some(crate::http::IDLE))
         .user_agent(USER_AGENT)
         .build()
         .new_agent();
@@ -201,7 +201,8 @@ fn fetch_latest_release() -> Result<ReleasePayload, PrereqError> {
 
 fn download_blob(url: &str) -> Result<Vec<u8>, PrereqError> {
     let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(120)))
+        .timeout_connect(Some(crate::http::IDLE))
+        .timeout_per_read(Some(crate::http::IDLE))
         .user_agent(USER_AGENT)
         .build()
         .new_agent();

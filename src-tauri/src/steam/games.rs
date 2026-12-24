@@ -34,6 +34,25 @@ pub struct Game {
     pub short_description: String,
 }
 
+/// Copies the store details (everything GetOwnedGames doesn't send) from
+/// `from` onto `to`, when `from` has them. Name, hours and icon stay `to`'s.
+pub fn carry_details(to: &mut Game, from: &Game) {
+    if from.genres.is_empty() && from.header_img.is_empty() {
+        return;
+    }
+    to.genres = from.genres.clone();
+    to.achievements = from.achievements;
+    to.has_cards = from.has_cards;
+    to.header_img = from.header_img.clone();
+    to.metacritic = from.metacritic;
+    to.developers = from.developers.clone();
+    to.publishers = from.publishers.clone();
+    to.short_description = from.short_description.clone();
+    if to.tag.is_empty() {
+        to.tag = from.tag.clone();
+    }
+}
+
 pub fn fetch_games(api_key: &str, steam_id: &str) -> Result<Vec<Game>, String> {
     if api_key.is_empty() || steam_id.is_empty() {
         return Err("Steam API Key y Steam ID son requeridos. Configuralos en Settings.".into());
@@ -45,7 +64,8 @@ pub fn fetch_games(api_key: &str, steam_id: &str) -> Result<Vec<Game>, String> {
          &include_appinfo=true&include_played_free_games=true"
     );
 
-    let body: serde_json::Value = ureq::get(&url)
+    let body: serde_json::Value = crate::http::agent()
+        .get(&url)
         .call()
         .map_err(|e| format!("HTTP error: {e}"))?
         .body_mut()
@@ -107,7 +127,7 @@ pub fn fetch_single_detail(game: &mut Game) -> bool {
         game.id
     );
 
-    let Ok(resp) = ureq::get(&url).call() else {
+    let Ok(resp) = crate::http::agent().get(&url).call() else {
         return false;
     };
     let Ok(body) = resp.into_body().read_json::<serde_json::Value>() else {
@@ -235,4 +255,55 @@ fn classify(id: u64, name: &str) -> String {
     }
 
     String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bare(id: u64, name: &str) -> Game {
+        Game {
+            id,
+            name: name.into(),
+            hours: 1.0,
+            icon: String::new(),
+            tag: String::new(),
+            genres: vec![],
+            achievements: 0,
+            has_cards: false,
+            header_img: String::new(),
+            metacritic: None,
+            developers: vec![],
+            publishers: vec![],
+            short_description: String::new(),
+        }
+    }
+
+    #[test]
+    fn carry_details_keeps_store_fields_and_fresh_playtime() {
+        let mut old = bare(10, "Old name");
+        old.genres = vec!["RPG".into()];
+        old.achievements = 42;
+        old.header_img = "h.jpg".into();
+        old.tag = "demo".into();
+        let mut fresh = bare(10, "New name");
+        fresh.hours = 9.5;
+        carry_details(&mut fresh, &old);
+        assert_eq!(fresh.genres, vec!["RPG".to_string()]);
+        assert_eq!(fresh.achievements, 42);
+        assert_eq!(fresh.header_img, "h.jpg");
+        assert_eq!(fresh.tag, "demo");
+        assert_eq!(fresh.name, "New name");
+        assert!((fresh.hours - 9.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn carry_details_ignores_a_game_without_details() {
+        let old = bare(10, "Old");
+        let mut fresh = bare(10, "New");
+        fresh.tag = "tool".into();
+        carry_details(&mut fresh, &old);
+        assert_eq!(fresh.tag, "tool");
+        assert!(fresh.genres.is_empty());
+    }
 }

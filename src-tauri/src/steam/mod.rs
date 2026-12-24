@@ -21,7 +21,7 @@ pub use collections::{
 #[cfg(unix)]
 pub(crate) use exe::detect_game_exe;
 pub(crate) use exe_pick::pick_main_exe_in;
-pub use games::{Game, fetch_details_for, fetch_games, fetch_single_detail};
+pub use games::{Game, carry_details, fetch_details_for, fetch_games, fetch_single_detail};
 pub use install::detect_steam_id;
 pub(crate) use install::{find_install_path, library_paths, steam_install_dir};
 #[cfg(unix)]

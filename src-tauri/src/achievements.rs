@@ -30,7 +30,7 @@ pub fn fetch_game_achievements(
         "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/\
          ?appid={app_id}&key={api_key}&steamid={steam_id}&format=json"
     );
-    let player_body: serde_json::Value = match ureq::get(&player_url).call() {
+    let player_body: serde_json::Value = match crate::http::agent().get(&player_url).call() {
         Ok(resp) => resp
             .into_body()
             .read_json()
@@ -84,7 +84,8 @@ pub fn fetch_game_achievements(
         "https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/\
          ?appid={app_id}&key={api_key}&l=english&format=json"
     );
-    let schema_body: serde_json::Value = ureq::get(&schema_url)
+    let schema_body: serde_json::Value = crate::http::agent()
+        .get(&schema_url)
         .call()
         .map_err(|e| format!("Failed to fetch achievement schema: {e}"))?
         .body_mut()
@@ -159,7 +160,7 @@ pub fn fetch_max_unlock_time(api_key: &str, steam_id: &str, app_id: u64) -> Resu
         "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/\
          ?appid={app_id}&key={api_key}&steamid={steam_id}&format=json"
     );
-    let body: serde_json::Value = match ureq::get(&url).call() {
+    let body: serde_json::Value = match crate::http::agent().get(&url).call() {
         Ok(resp) => resp
             .into_body()
             .read_json()

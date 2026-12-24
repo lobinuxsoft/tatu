@@ -47,7 +47,16 @@ pub fn download(dir: &Path) -> Result<PathBuf, AndroidError> {
     let (os, sha256) = ARCHIVE;
     let url =
         format!("https://dl.google.com/android/repository/platform-tools_r{VERSION}-{os}.zip");
-    let bytes = ureq::get(&url)
+    // Only silence ends the call: 60 s without a connection, an answer or
+    // data, starting over with every read. Sending has no limit.
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(std::time::Duration::from_secs(60)))
+            .timeout_per_read(Some(std::time::Duration::from_secs(60)))
+            .build(),
+    );
+    let bytes = agent
+        .get(&url)
         .call()
         .and_then(|mut response| {
             response

@@ -128,7 +128,8 @@ pub struct CdnEndpoint {
 /// Proton-first cartridge story for Windows-only Steam depots).
 pub fn fetch_builds(access_token: &str, product_id: u64, os: &str) -> Result<Vec<Build>, String> {
     let url = format!("{CONTENT_SYSTEM}/products/{product_id}/os/{os}/builds?generation=2");
-    let mut response = ureq::get(&url)
+    let mut response = crate::http::agent()
+        .get(&url)
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {access_token}"))
         .call()
@@ -165,7 +166,8 @@ pub fn fetch_depot_manifest(access_token: &str, depot: &Depot) -> Result<DepotMa
 /// content-system v2 response this module reads (`build.link`, depot
 /// manifests) is shaped this way.
 fn fetch_zlib_json<T: DeserializeOwned>(access_token: &str, url: &str) -> Result<T, String> {
-    let mut response = ureq::get(url)
+    let mut response = crate::http::agent()
+        .get(url)
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {access_token}"))
         .call()
@@ -200,7 +202,8 @@ pub fn fetch_secure_link(access_token: &str, product_id: u64) -> Result<Vec<CdnE
     let url = format!(
         "{CONTENT_SYSTEM}/products/{product_id}/secure_link?_version=2&generation=2&path=/"
     );
-    let mut response = ureq::get(&url)
+    let mut response = crate::http::agent()
+        .get(&url)
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {access_token}"))
         .call()
@@ -258,7 +261,7 @@ pub fn download_chunk(endpoints: &[CdnEndpoint], chunk: &Chunk) -> Result<Vec<u8
         // error instead of a real network/checksum failure). The manifest
         // already tells us the exact expected size, so the limit is set
         // from that instead of a guessed constant.
-        let compressed = match ureq::get(&url).call() {
+        let compressed = match crate::http::agent().get(&url).call() {
             Ok(mut response) => match response
                 .body_mut()
                 .with_config()

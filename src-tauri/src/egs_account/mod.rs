@@ -14,8 +14,6 @@
 //! game is EGS's own manifest+chunk protocol (#344), and cartridge install
 //! is its own step after that (#345) — not attempted here.
 
-use std::time::Duration;
-
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -42,13 +40,14 @@ const CATALOG_HOST: &str = "catalog-public-service-prod06.ol.epicgames.com";
 /// `HostUnreachable`, so a bad IPv6 route fails outright instead of falling
 /// back to the IPv4 address right behind it. Every EGS host here (Epic's
 /// own API, plus the fastly/akamai/cloudfront CDN mirrors) has a real IPv4
-/// address. `timeout_global` bounds the whole call, not just the connect
-/// step, so a hang anywhere in the request/response cycle surfaces as a
-/// normal error instead of blocking the download thread forever.
+/// address. A server that stays silent for `crate::http::IDLE` (no
+/// connection, answer or data) surfaces as a normal error instead of
+/// blocking the download thread forever; data arriving starts it over.
 pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(30)))
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .ip_family(ureq::config::IpFamily::Ipv4Only)
             .build(),
     )

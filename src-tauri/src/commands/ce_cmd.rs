@@ -10,8 +10,13 @@ pub fn ce_install_status() -> CeStatus {
 }
 
 #[tauri::command]
-pub fn ce_install_trigger() -> Result<CeInstall, String> {
-    ensure_installed().map_err(|e| e.to_string())
+pub async fn ce_install_trigger() -> Result<CeInstall, String> {
+    // Runs off the main thread: a sync command blocks every window.
+    tauri::async_runtime::spawn_blocking(move || -> Result<CeInstall, String> {
+        ensure_installed().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

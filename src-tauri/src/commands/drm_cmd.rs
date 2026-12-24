@@ -57,13 +57,16 @@ pub fn fetch_all_drm(app: tauri::AppHandle, state: State<'_, SharedState>) -> Re
         })
         .map(|g| g.id)
         .collect();
-    // Logged in once for the whole bulk run — see `login_pcgw`'s own doc
-    // comment for why per-game login would waste PCGW's rate-limit budget.
-    let pcgw_agent = drm::login_pcgw(&s.pcgw_username, &s.pcgw_bot_password);
+    let (pcgw_username, pcgw_bot_password) = (s.pcgw_username.clone(), s.pcgw_bot_password.clone());
     drop(s);
 
     let app_clone = app.clone();
     std::thread::spawn(move || {
+        // Logged in once for the whole bulk run — see `login_pcgw`'s own doc
+        // comment for why per-game login would waste PCGW's rate-limit budget.
+        // Done here, off the state lock and the main thread: a slow PCGW
+        // used to hold every other command (and the UI) until it answered.
+        let pcgw_agent = drm::login_pcgw(&pcgw_username, &pcgw_bot_password);
         let total = pending.len();
         for (i, app_id) in pending.iter().enumerate() {
             let info = match drm::fetch_drm_info(*app_id, pcgw_agent.as_ref()) {
@@ -150,11 +153,13 @@ pub fn fetch_all_egs_drm(
         })
         .map(|g| (g.id, g.title.clone()))
         .collect();
-    let pcgw_session = drm::pcgw_session(&s.pcgw_username, &s.pcgw_bot_password);
+    let (pcgw_username, pcgw_bot_password) = (s.pcgw_username.clone(), s.pcgw_bot_password.clone());
     drop(s);
 
     let app_clone = app.clone();
     std::thread::spawn(move || {
+        // Off the state lock and the main thread, as in `fetch_all_drm`.
+        let pcgw_session = drm::pcgw_session(&pcgw_username, &pcgw_bot_password);
         let total = pending.len();
         for (i, (app_id, title)) in pending.iter().enumerate() {
             let fetched = pcgw_session

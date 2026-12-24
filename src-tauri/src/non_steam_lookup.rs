@@ -12,8 +12,6 @@
 //! PCGamingWiki is not used: it answers every request with a Cloudflare
 //! challenge (#345).
 
-use std::time::Duration;
-
 use serde::Serialize;
 
 use crate::gog_account::{normalize_title, strip_html_tags};
@@ -41,7 +39,8 @@ pub struct NonSteamLookup {
 fn agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(20)))
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .build(),
     )
 }
