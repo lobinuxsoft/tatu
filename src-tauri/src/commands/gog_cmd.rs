@@ -41,12 +41,6 @@ pub fn gog_login_url() -> String {
 }
 
 #[tauri::command]
-pub fn gog_is_connected(state: State<'_, SharedState>) -> Result<bool, String> {
-    let s = state.lock().map_err(|e| e.to_string())?;
-    Ok(s.gog_tokens.is_some())
-}
-
-#[tauri::command]
 pub fn gog_disconnect(state: State<'_, SharedState>) -> Result<(), String> {
     let mut s = state.lock().map_err(|e| e.to_string())?;
     s.gog_tokens = None;
@@ -332,7 +326,7 @@ fn run_gog_download(
     let endpoints = gog_download::fetch_secure_link(&access_token, product_id)?;
 
     let cartridge_base = PathBuf::from(mount_point).join("GOG");
-    let dest_root = gog_download::install_root(&cartridge_base, &repo);
+    let dest_root = gog_download::install_root(&cartridge_base, &repo)?;
     let total = manifest.items.iter().filter(|i| i.is_file()).count();
     let mut done = 0usize;
     // A depot with thousands of small files (confirmed live: 2200 files

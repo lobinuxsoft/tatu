@@ -49,6 +49,8 @@ pub enum PersistError {
         #[source]
         source: io::Error,
     },
+    #[error("invalid game or feature id: {0:?}")]
+    InvalidId(String),
     #[error("invalid persisted-hook JSON at {path}: {source}")]
     Json {
         path: PathBuf,
@@ -112,6 +114,13 @@ pub struct PersistedAlloc {
 impl PersistedHook {
     /// Resolve the on-disk path for this record.
     pub fn path(&self) -> Result<PathBuf, PersistError> {
+        // Both ids reach here from the webview (dismiss/restore): keep the
+        // file name inside the persist dir.
+        for id in [&self.app_id, &self.feature_uuid] {
+            if !crate::manifest::is_safe_app_id(id) {
+                return Err(PersistError::InvalidId(id.clone()));
+            }
+        }
         let dir = persist_dir()?;
         Ok(dir.join(format!("{}__{}.json", self.app_id, self.feature_uuid)))
     }

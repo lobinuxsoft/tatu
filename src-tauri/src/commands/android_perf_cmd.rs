@@ -87,11 +87,6 @@ pub fn perf_target(target: State<'_, PerfTarget>) -> Option<PerfGame> {
     target.0.lock().ok()?.clone()
 }
 
-#[tauri::command]
-pub fn perf_is_recording(recorder: State<'_, PerfRecorder>) -> bool {
-    recorder.is_recording()
-}
-
 /// Starts recording the target game on `serial` and returns right away.
 /// Emits `perf_sample` (`{sample, live}`) every second, then `perf_done`
 /// (`{session, error}`) once stopped — the session is already saved by

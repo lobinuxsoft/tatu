@@ -454,14 +454,6 @@ pub fn force_proton_compat(app_id: u64) -> Result<(), String> {
     crate::steam::force_proton_compat(&app_id.to_string()).map_err(|e| e.to_string())
 }
 
-/// Deletes an app's install (files + manifest) from the cartridge so a
-/// follow-up `trigger_install` starts completely fresh — paired with
-/// `force_proton_compat` when the wrong depot landed.
-#[tauri::command]
-pub fn uninstall_from_cartridge(app_id: u64, mount_point: String) -> Result<(), String> {
-    cartridge::uninstall_from_cartridge(Path::new(&mount_point), app_id)
-}
-
 /// Removes one game's files and marker entry from the cartridge (#382).
 /// `spawn_blocking`d: deleting a game folder on a USB drive is slow I/O.
 #[tauri::command]

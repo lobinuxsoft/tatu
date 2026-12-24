@@ -319,8 +319,18 @@ fn hex_md5(data: &[u8]) -> String {
 /// Joins `repo.install_directory` onto `cartridge_base` — the directory
 /// content-system v2 expects the game's files to land in, matching how
 /// heroic-gogdl resolves its own install path.
-pub fn install_root(cartridge_base: &Path, repo: &Repository) -> PathBuf {
-    cartridge_base.join(&repo.install_directory)
+/// `install_directory` comes from GOG's servers. Only accept a single plain
+/// folder name: an absolute path or `..` would put the game (and every file
+/// check made against this root) outside the cartridge.
+pub fn install_root(cartridge_base: &Path, repo: &Repository) -> Result<PathBuf, String> {
+    let mut parts = Path::new(&repo.install_directory).components();
+    match (parts.next(), parts.next()) {
+        (Some(std::path::Component::Normal(name)), None) => Ok(cartridge_base.join(name)),
+        _ => Err(format!(
+            "GOG sent an unusable install folder name: {:?}",
+            repo.install_directory
+        )),
+    }
 }
 
 /// Picks the depot to install for `language` (a GOG language tag, e.g.
