@@ -57,7 +57,7 @@ export function renderSteam() {
       const hb = state.hltbCache[b.id] ? (state.hltbCache[b.id][hltbField] || 0) : -1;
       if (ha === -1 && hb === -1) return a.name.localeCompare(b.name);
       if (ha === -1) return 1;
-      if (hb === -1) return 1;
+      if (hb === -1) return -1;
       return ha - hb;
     });
   }

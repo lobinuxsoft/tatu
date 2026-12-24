@@ -1,6 +1,6 @@
 import { invoke, listen } from "./tauri.js";
 import { state } from "./state.js";
-import { formatBytes } from "./utils.js";
+import { formatBytes, renderSoon } from "./utils.js";
 import { renderSteam } from "./render/steam.js";
 import { renderNonSteam } from "./render/nonsteam.js";
 import { renderGog } from "./render/gog.js";
@@ -100,7 +100,7 @@ export async function doFetchAllDrm() {
     text.textContent = `DRM Análisis ${p.current}/${p.total}`;
     if (p.app_id && p.info) {
       state.drmCache[p.app_id] = p.info;
-      renderSteam();
+      renderSoon(renderSteam);
     }
   });
   const unlistenDone = await listen("drm_done", e => {
@@ -255,7 +255,7 @@ export async function doFetchAllEgsDrm() {
     text.textContent = `DRM Análisis ${p.current}/${p.total}`;
     if (p.app_id && p.info) {
       state.egsDrmCache[p.app_id] = p.info;
-      renderEgs();
+      renderSoon(renderEgs);
     }
   });
   const unlistenDone = await listen("egs_drm_done", e => {

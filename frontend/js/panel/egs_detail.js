@@ -25,7 +25,7 @@ export function renderEgsDetail(game) {
   // Same race-guard `panel/detail.js::renderDetail` sets for Steam —
   // loadEgsDrm checks this before touching the DOM, in case the user
   // navigates to a different game while the PCGW request is in flight.
-  state.panelGameId = game.id;
+  state.panelGameId = egsViewId(game);
 
   let infoHtml = `<div class="detail-info-row"><button class="cartridge-btn" id="egsCartridgeBtn">💾 Instalar en cartucho</button></div>`;
   if (game.developers && game.developers.length) {
@@ -66,24 +66,31 @@ export function renderEgsDetail(game) {
   // own size row uses.
   invoke("egs_get_download_size", { appId: game.id })
     .then(info => {
-      const el = document.getElementById("dpEgsSize");
-      if (el) el.querySelector(".detail-info-value").textContent = formatBytes(info.total_size);
+      if (state.panelGameId !== egsViewId(game)) return;
+      const value = document.querySelector("#dpEgsSize .detail-info-value");
+      if (value) value.textContent = formatBytes(info.total_size);
     })
     .catch(e => {
-      const el = document.getElementById("dpEgsSize");
-      if (el) {
-        const value = el.querySelector(".detail-info-value");
+      if (state.panelGameId !== egsViewId(game)) return;
+      const value = document.querySelector("#dpEgsSize .detail-info-value");
+      if (value) {
         value.textContent = String(e);
         value.style.color = "#484f58";
       }
     });
 }
 
+// Prefixed so an Epic game can't pass a Steam or GOG view's check by
+// sharing its number.
+function egsViewId(game) {
+  return `egs:${game.id}`;
+}
+
 function loadEgsExtraDetails(game) {
   invoke("fetch_egs_extra_details", { appId: game.id })
     .then(details => {
       // The user may have moved to another game while this was in flight.
-      if (state.panelGameId !== game.id) return;
+      if (state.panelGameId !== egsViewId(game)) return;
 
       const descEl = document.getElementById("dpEgsDesc");
       if (descEl) {
@@ -119,7 +126,7 @@ function loadEgsExtraDetails(game) {
       }
     })
     .catch(e => {
-      if (state.panelGameId !== game.id) return;
+      if (state.panelGameId !== egsViewId(game)) return;
       const descEl = document.getElementById("dpEgsDesc");
       if (descEl) {
         descEl.innerHTML = game.description

@@ -1,4 +1,6 @@
 import { invoke, getCurrentWindow } from "../tauri.js";
+import { state } from "../state.js";
+import { clearLoadingTasks } from "../loading.js";
 import { esc, formatBytes } from "../utils.js";
 import { openGogCartridgeModal } from "../modals/gog_cartridge.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
@@ -23,6 +25,11 @@ import {
 // tables keyed to a Steam appid) GOG has no equivalent of — an empty tab
 // pretending otherwise would be worse than not having it.
 export function renderGogDetail(game) {
+  // The window is reused across games: answers still in flight for the
+  // previous game check this before touching the new one's view.
+  const viewId = `gog:${game.id}`;
+  state.panelGameId = viewId;
+  clearLoadingTasks();
   const year = game.release_date ? game.release_date.slice(0, 4) : null;
 
   // Genre/developer already live on `game` (resolved during the library
@@ -62,6 +69,7 @@ export function renderGogDetail(game) {
 
   invoke("fetch_gog_extra_details", { appId: game.id })
     .then(details => {
+      if (state.panelGameId !== viewId) return;
       const descEl = document.getElementById("dpGogDesc");
       if (descEl) {
         descEl.innerHTML = details.description
@@ -76,6 +84,7 @@ export function renderGogDetail(game) {
       }
     })
     .catch(e => {
+      if (state.panelGameId !== viewId) return;
       const descEl = document.getElementById("dpGogDesc");
       if (descEl) descEl.innerHTML = `<div class="detail-info-row" style="color:var(--danger)">No pude cargar la descripción: ${esc(String(e))}</div>`;
     });
@@ -86,10 +95,12 @@ export function renderGogDetail(game) {
   // before committing to install a single one.
   invoke("gog_get_download_size", { productId: game.id, language: "en-US" })
     .then(info => {
-      const el = document.getElementById("dpGogSize");
-      if (el) el.querySelector(".detail-info-value").textContent = formatBytes(info.size);
+      if (state.panelGameId !== viewId) return;
+      const value = document.querySelector("#dpGogSize .detail-info-value");
+      if (value) value.textContent = formatBytes(info.size);
     })
     .catch(e => {
+      if (state.panelGameId !== viewId) return;
       const el = document.getElementById("dpGogSize");
       if (el) {
         const value = el.querySelector(".detail-info-value");

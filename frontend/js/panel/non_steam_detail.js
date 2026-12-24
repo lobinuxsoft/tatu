@@ -1,4 +1,6 @@
 import { invoke, getCurrentWindow } from "../tauri.js";
+import { state } from "../state.js";
+import { clearLoadingTasks } from "../loading.js";
 import { esc } from "../utils.js";
 import { openNonSteamCartridgeModal } from "../modals/non_steam_cartridge.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
@@ -24,6 +26,9 @@ import {
 // — Steam/GOG both already know their own id, a shortcut has none until
 // the user assigns one.
 export function renderNonSteamDetail(game) {
+  // See renderGogDetail: drops answers meant for a previous game.
+  state.panelGameId = `non_steam:${game.id}`;
+  clearLoadingTasks();
   let infoHtml =
     `<div class="detail-info-row"><button class="cartridge-btn" id="nsCartridgeBtn">💾 Instalar en cartucho</button></div>` +
     appIdRow(game) +
@@ -148,9 +153,11 @@ function loadPreview(steamAppId, game) {
   const el = document.getElementById("dpNsPreview");
   if (!el) return;
   el.innerHTML = loadingPlaceholder("Buscando en Steam / SteamGridDB...");
+  const viewId = state.panelGameId;
 
   invoke("get_non_steam_preview", { steamAppId })
     .then(preview => {
+      if (state.panelGameId !== viewId) return;
       const current = document.getElementById("dpNsPreview");
       if (!current) return;
 
@@ -177,6 +184,7 @@ function loadPreview(steamAppId, game) {
       current.innerHTML = html;
     })
     .catch(e => {
+      if (state.panelGameId !== viewId) return;
       const current = document.getElementById("dpNsPreview");
       if (current) current.innerHTML = `<div class="detail-info-row" style="color:var(--danger)">No pude consultar Steam: ${esc(String(e))}</div>`;
     });
