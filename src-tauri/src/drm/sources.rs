@@ -80,9 +80,10 @@ pub fn login_pcgw(username: &str, bot_password: &str) -> Option<ureq::Agent> {
     let agent = ureq::Agent::new_with_config(
         ureq::config::Config::builder()
             .user_agent(USER_AGENT)
-            // Without these a stalled PCGW blocked its caller forever.
-            .timeout_connect(Some(std::time::Duration::from_secs(15)))
-            .timeout_global(Some(std::time::Duration::from_secs(30)))
+            // Without these a stalled PCGW blocked its caller forever. Same
+            // rule as `crate::http`: only silence counts, reset on each read.
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .build(),
     );
 
