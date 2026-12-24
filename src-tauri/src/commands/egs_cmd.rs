@@ -41,12 +41,6 @@ pub fn egs_login_url() -> String {
 }
 
 #[tauri::command]
-pub fn egs_is_connected(state: State<'_, SharedState>) -> Result<bool, String> {
-    let s = state.lock().map_err(|e| e.to_string())?;
-    Ok(s.egs_tokens.is_some())
-}
-
-#[tauri::command]
 pub fn egs_disconnect(state: State<'_, SharedState>) -> Result<(), String> {
     let mut s = state.lock().map_err(|e| e.to_string())?;
     s.egs_tokens = None;
@@ -304,6 +298,14 @@ fn run_egs_download(
     );
 
     let install_dir = sanitize_folder_name(&game.title);
+    // An empty title (or one made only of the characters stripped above)
+    // would install straight into `EGS/`, and "." or ".." would leave it.
+    if install_dir.is_empty() || install_dir == "." || install_dir == ".." {
+        return Err(format!(
+            "Can't use {:?} as an install folder name",
+            game.title
+        ));
+    }
     let dest_root = PathBuf::from(mount_point).join("EGS").join(&install_dir);
     let total = manifest.files.len();
     let mut done = 0usize;

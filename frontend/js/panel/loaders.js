@@ -1,6 +1,6 @@
 import { invoke } from "../tauri.js";
 import { state, TL, TC } from "../state.js";
-import { esc, fmtDate, mcColor } from "../utils.js";
+import { esc, fmtDate, mcColor, plainText } from "../utils.js";
 import { doneLoading, startLoading } from "../loading.js";
 import { renderSteam } from "../render/steam.js";
 import { renderEgs } from "../render/egs.js";
@@ -46,7 +46,7 @@ export async function loadGameDetails(gameId) {
     if (!infoEl) return;
 
     let html = "";
-    if (g.short_description) html += `<div class="detail-desc">${g.short_description}</div>`;
+    if (g.short_description) html += `<div class="detail-desc">${esc(plainText(g.short_description))}</div>`;
 
     html += tagsRow("Generos", g.genres);
     if (g.developers && g.developers.length) {

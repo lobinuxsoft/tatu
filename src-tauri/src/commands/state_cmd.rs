@@ -67,25 +67,6 @@ pub fn get_game_context(
 }
 
 #[tauri::command]
-pub fn get_settings(state: State<'_, SharedState>) -> Result<serde_json::Value, String> {
-    let s = state.lock().map_err(|e| e.to_string())?;
-    Ok(serde_json::json!({
-        "steam_api_key": s.steam_api_key,
-        "steam_id": s.steam_id,
-        "steamgriddb_api_key": s.steamgriddb_api_key,
-        "pcgw_username": s.pcgw_username,
-        "pcgw_bot_password": s.pcgw_bot_password,
-        // Never the raw tokens — the renderer only needs to know whether an
-        // account is connected and what it last saw, every real GOG call
-        // stays in Rust.
-        "gog_connected": s.gog_tokens.is_some(),
-        "gog_library": s.gog_library,
-        "egs_connected": s.egs_tokens.is_some(),
-        "egs_library": s.egs_library,
-    }))
-}
-
-#[tauri::command]
 pub fn save_settings(
     steam_api_key: String,
     steam_id: String,

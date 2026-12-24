@@ -94,7 +94,8 @@ pub use framework::{
 pub use freeze::{FreezeError, FreezeHandle, FreezeKey, FreezeRegistry, FreezeTarget};
 pub use manifest::{
     FeatureKind, Manifest, ManifestError, ManifestFeature, Prereq, RecursiveFeatureIter, VType,
-    ValueSpec, ct_tables_dir_for, load_manifests_for, load_manifests_from_roots, manifests_dir_for,
+    ValueSpec, ct_tables_dir_for, is_safe_app_id, load_manifests_for, load_manifests_from_roots,
+    manifests_dir_for,
 };
 pub use maps::{MemoryRegion, Perms, parse_maps, read_maps};
 pub use memory::{RuntimeError, read_bytes, write_bytes};
