@@ -6,6 +6,19 @@ import { renderNonSteam } from "./render/nonsteam.js";
 import { renderGog } from "./render/gog.js";
 import { renderEgs } from "./render/egs.js";
 
+// Runs `fn` once on the next animation frame, however many times it was
+// asked for before then. Bulk progress events (DRM for 500+ games) used to
+// rebuild the whole list once per event.
+const queuedRenders = new Set();
+function renderSoon(fn) {
+  if (queuedRenders.has(fn)) return;
+  queuedRenders.add(fn);
+  requestAnimationFrame(() => {
+    queuedRenders.delete(fn);
+    fn();
+  });
+}
+
 export async function doSync() {
   const btn = document.getElementById("syncBtn");
   btn.disabled = true; btn.textContent = "Sincronizando...";
@@ -100,7 +113,7 @@ export async function doFetchAllDrm() {
     text.textContent = `DRM Análisis ${p.current}/${p.total}`;
     if (p.app_id && p.info) {
       state.drmCache[p.app_id] = p.info;
-      renderSteam();
+      renderSoon(renderSteam);
     }
   });
   const unlistenDone = await listen("drm_done", e => {
@@ -255,7 +268,7 @@ export async function doFetchAllEgsDrm() {
     text.textContent = `DRM Análisis ${p.current}/${p.total}`;
     if (p.app_id && p.info) {
       state.egsDrmCache[p.app_id] = p.info;
-      renderEgs();
+      renderSoon(renderEgs);
     }
   });
   const unlistenDone = await listen("egs_drm_done", e => {

@@ -279,7 +279,23 @@ document.getElementById("nsContent").addEventListener("click", e => {
 // The detail window fills the DRM / HowLongToBeat / achievement caches for
 // whichever game is open there. Re-read state so the list behind it reflects
 // what was just fetched instead of going stale until the next sync.
-listen("library-updated", async () => {
+// One detail open emits this up to three times in a row (achievements, DRM,
+// HowLongToBeat), and each answer is the whole ~2.8 MB state. Coalesce them:
+// wait a moment for the burst to end, and never run two refreshes at once.
+let libraryRefreshTimer = null;
+let libraryRefreshRunning = false;
+let libraryRefreshAgain = false;
+listen("library-updated", () => {
+  clearTimeout(libraryRefreshTimer);
+  libraryRefreshTimer = setTimeout(refreshLibrary, 300);
+});
+
+async function refreshLibrary() {
+  if (libraryRefreshRunning) {
+    libraryRefreshAgain = true;
+    return;
+  }
+  libraryRefreshRunning = true;
   try {
     const data = await invoke("get_state");
     state.G = data.games || [];
@@ -295,8 +311,14 @@ listen("library-updated", async () => {
     renderNonSteam();
   } catch (_) {
     // A failed refresh just means the list is a sync behind; not worth a toast.
+  } finally {
+    libraryRefreshRunning = false;
+    if (libraryRefreshAgain) {
+      libraryRefreshAgain = false;
+      refreshLibrary();
+    }
   }
-});
+}
 
 installSettingsHandlers();
 installThemeSwitcher();

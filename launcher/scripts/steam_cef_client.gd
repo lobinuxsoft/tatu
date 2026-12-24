@@ -188,8 +188,11 @@ func _evaluate(js_expr: String) -> Dictionary:
 	# it — confirmed live: every animated grid/hero application silently
 	# failed with ERR_OUT_OF_MEMORY on send, then a 10s timeout, with zero
 	# indication in Steam itself that anything had gone wrong. Sized for the
-	# same 100MB ceiling, inflated ~1.37x for base64.
-	socket.outbound_buffer_size = 140 * 1024 * 1024
+	# same 100MB ceiling, inflated ~1.37x for base64. Sized per call from
+	# the payload itself (base64 is ASCII, plus 1 MiB for the JSON around
+	# it): most calls carry a few bytes, and a fixed 140MB (rounded up to
+	# 256MB by Godot) for each of them was a lot to ask of a handheld.
+	socket.outbound_buffer_size = mini(140 * 1024 * 1024, js_expr.length() + 1024 * 1024)
 	if socket.connect_to_url(ws_url) != OK:
 		return {"ok": false, "value": null}
 

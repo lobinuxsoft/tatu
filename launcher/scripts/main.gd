@@ -1950,6 +1950,9 @@ func _is_steam_running() -> bool:
 	var output := []
 	if OS.get_name() == "Windows":
 		OS.execute("tasklist", ["/FI", "IMAGENAME eq steam.exe"], output)
+		# With no match tasklist still prints an "INFO: No tasks..." line,
+		# so non-empty output alone doesn't mean Steam is running.
+		return String(output[0] if output.size() > 0 else "").to_lower().contains("steam.exe")
 	else:
 		OS.execute("pgrep", ["-x", "steam"], output)
 	return not String(output[0] if output.size() > 0 else "").strip_edges().is_empty()
