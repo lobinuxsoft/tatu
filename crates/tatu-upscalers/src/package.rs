@@ -257,14 +257,13 @@ fn download_into(
     progress: &mut impl FnMut(u64, u64),
     cancel: &AtomicBool,
 ) -> Result<(), UpscalerError> {
-    // No global timeout: 78 MB takes a while on a slow link. Connecting and
-    // the first response byte get a bound; the body's only is a backstop —
-    // [`receive`] gives up on a connection that stops sending.
+    // No total limit: 78 MB takes a while on a slow link. Only silence
+    // ends it: 60 s without a connection, an answer or data, starting over
+    // with every read ([`receive`] watches the same from its side).
     let agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(30)))
-            .timeout_recv_response(Some(Duration::from_secs(60)))
-            .timeout_recv_body(Some(Duration::from_secs(6 * 60 * 60)))
+            .timeout_connect(Some(STALL))
+            .timeout_per_read(Some(STALL))
             .build(),
     );
     let url = pin.url.to_string();

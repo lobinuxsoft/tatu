@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -296,7 +295,8 @@ fn pick_auto_artwork(
 fn new_steamgriddb_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(15)))
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .build(),
     )
 }

@@ -9,7 +9,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -49,36 +48,21 @@ pub struct ArtImage {
 fn agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(15)))
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .build(),
     )
 }
 
-/// Same agent, timed differently — SteamGridDB's "animated" picks (#328's
-/// own Filters panel exposes them) aren't small: confirmed live, a chosen
-/// capsule/hero pair for one game ran 33-46MB each. A single
-/// `timeout_global` (what `agent()` above uses, fine for its small JSON
-/// calls) has no idea a request is a 46MB body versus a dead server — it
-/// counts DNS+connect+headers+body as one lump sum, so the only way to
-/// make it survive a real big file is to also make it survive a genuinely
-/// hung connection for just as long.
-///
-/// `ureq` (checked directly, no version has this) doesn't expose a real
-/// idle/stall timeout — one that resets every time a byte arrives, only
-/// firing on an actual stall. Every knob it has is a cumulative cap over
-/// some phase. Splitting the phases is the closest fit available without
-/// hand-rolling raw socket reads or pulling in `curl` for its
-/// `low_speed_time`/`low_speed_limit` (a true stall detector, but a new
-/// dependency + FFI for one code path): connect/response-headers get a
-/// short, strict cap (if a server hasn't even replied by then, it never
-/// will); the body — where a 46MB file legitimately takes a while — gets
-/// its own long cap, uncontaminated by the fast phases before it.
+/// Agent for the big downloads (animated SteamGridDB picks ran 33-46 MB
+/// each, confirmed live). Same rule as every other call: only 60 s of
+/// silence ends it, and every read starts that over, so a large file takes
+/// as long as it needs while data keeps arriving.
 fn download_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(15)))
-            .timeout_recv_body(Some(Duration::from_secs(300)))
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .build(),
     )
 }

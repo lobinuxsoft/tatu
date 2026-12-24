@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,7 +39,8 @@ pub async fn fetch_game_cards(steam_id: String, app_id: u64) -> Result<GameCards
 fn fetch_game_cards_sync(steam_id: &str, app_id: u64) -> Result<GameCards, String> {
     let agent = ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(15)))
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .build(),
     );
 
@@ -97,7 +96,8 @@ fn fetch_badge_images_sce(app_id: u64, user_level: u32) -> Result<Vec<Badge>, St
 
     let agent = ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(10)))
+            .timeout_connect(Some(crate::http::IDLE))
+            .timeout_per_read(Some(crate::http::IDLE))
             .build(),
     );
 
