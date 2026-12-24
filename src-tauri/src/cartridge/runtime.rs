@@ -129,9 +129,9 @@ fn ensure_cached() -> Result<PathBuf, String> {
         ureq::config::Config::builder()
             // Not `timeout_global`: that budget also covers the body, so a
             // ~500 MB Proton download on anything slower than ~15 MB/s
-            // always timed out. `timeout_per_read` only fires on a stall.
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
+            // always timed out. Only silence counts now: 60 s without a
+            // connection, an answer or data, starting over with every read.
+            .timeout_connect(Some(Duration::from_secs(60)))
             .timeout_per_read(Some(Duration::from_secs(60)))
             .ip_family(ureq::config::IpFamily::Ipv4Only)
             .build(),
