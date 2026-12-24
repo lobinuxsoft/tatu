@@ -130,23 +130,45 @@ pub fn write_bytes(pid: Pid, addr: u64, data: &[u8]) -> Result<(), RuntimeError>
 /// when the payload isn't 8-aligned to avoid clobbering surrounding
 /// bytes), detaches. Slow (~1μs/word) but pages-perms-agnostic.
 fn write_bytes_ptrace(pid: Pid, addr: u64, data: &[u8]) -> Result<(), RuntimeError> {
-    ptrace::attach(pid)?;
-    match waitpid(pid, None) {
-        Ok(WaitStatus::Stopped(_, Signal::SIGSTOP)) => {}
-        Ok(other) => {
-            let _ = ptrace::detach(pid, None);
-            return Err(RuntimeError::Nix(
-                other_status_to_errno(other).unwrap_or(nix::errno::Errno::ESRCH),
-            ));
-        }
-        Err(e) => {
-            let _ = ptrace::detach(pid, None);
-            return Err(RuntimeError::Nix(e));
-        }
-    }
+    attach_stopped(pid)?;
     let result = pokedata_chunks(pid, addr, data);
     let _ = ptrace::detach(pid, None);
     result
+}
+
+/// `PTRACE_ATTACH`, then wait for the `SIGSTOP` the attach sends. Another
+/// signal often arrives first under Wine (SIGUSR1, SIGALRM...): it is handed
+/// back to the game and the wait goes on. Giving up there (or detaching with
+/// no signal) dropped the game's signal and left the attach's own SIGSTOP
+/// pending, so the game ended up stopped with no tracer. On any failure the
+/// process is detached again.
+pub(crate) fn attach_stopped(pid: Pid) -> nix::Result<()> {
+    ptrace::attach(pid)?;
+    // Bounded: a game flooding signals must not hold the caller forever.
+    for _ in 0..256 {
+        match waitpid(pid, None) {
+            Ok(WaitStatus::Stopped(_, Signal::SIGSTOP)) => return Ok(()),
+            Ok(WaitStatus::Stopped(_, sig)) => {
+                if let Err(e) = ptrace::cont(pid, sig) {
+                    let _ = ptrace::detach(pid, None);
+                    return Err(e);
+                }
+            }
+            Ok(WaitStatus::Exited(..) | WaitStatus::Signaled(..)) => {
+                return Err(nix::errno::Errno::ESRCH);
+            }
+            Ok(_) => {
+                let _ = ptrace::detach(pid, None);
+                return Err(nix::errno::Errno::ESRCH);
+            }
+            Err(e) => {
+                let _ = ptrace::detach(pid, None);
+                return Err(e);
+            }
+        }
+    }
+    let _ = ptrace::detach(pid, None);
+    Err(nix::errno::Errno::EBUSY)
 }
 
 /// Write `data` to `addr` assuming `pid` is **already ptrace-attached
@@ -186,10 +208,6 @@ fn pokedata_chunks(pid: Pid, addr: u64, data: &[u8]) -> Result<(), RuntimeError>
         word_addr = word_addr.wrapping_add(word_size as u64);
     }
     Ok(())
-}
-
-fn other_status_to_errno(_status: WaitStatus) -> Option<nix::errno::Errno> {
-    None
 }
 
 #[cfg(test)]

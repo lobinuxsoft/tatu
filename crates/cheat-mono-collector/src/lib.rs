@@ -49,7 +49,16 @@ mod entry {
             std::thread::sleep(MONO_POLL_INTERVAL);
         };
 
-        // SAFETY: Mono is loaded; attach this serving thread before any call.
+        // Mono's DLL is mapped (and its exports resolve) before Unity creates
+        // the root domain. Attaching to a null domain can abort the game at
+        // startup, so wait for the domain too.
+        // SAFETY: `mono_get_root_domain` only reads a global; it returns null
+        // until the runtime is initialised.
+        while unsafe { api.root_domain() } == 0 {
+            std::thread::sleep(MONO_POLL_INTERVAL);
+        }
+
+        // SAFETY: Mono is initialised; attach this serving thread before any call.
         unsafe { api.attach_current_thread() };
         // SAFETY: Mono is live and this thread is attached.
         unsafe { serve(&api) };
