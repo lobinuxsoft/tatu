@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::drm::Preservability;
 use crate::steam::{pick_main_exe_in, steam_install_dir};
 
-use super::install::{acf_field, appmanifest_path};
+use super::install::{acf_installdir, appmanifest_path};
 use super::marker::set_standalone;
 
 /// Swaps a Steam-wrapper-only (`Preservability::Easy`) game's
@@ -247,8 +247,8 @@ fn install_dir(mount_point: &Path, app_id: u64) -> Result<PathBuf, String> {
     let manifest = appmanifest_path(mount_point, app_id);
     let content = fs::read_to_string(&manifest)
         .map_err(|e| format!("Cannot read {}: {e}", manifest.display()))?;
-    let installdir = acf_field(&content, "installdir")
-        .ok_or_else(|| format!("{} has no installdir field", manifest.display()))?;
+    let installdir = acf_installdir(&content)
+        .ok_or_else(|| format!("{} has no usable installdir field", manifest.display()))?;
     Ok(mount_point
         .join("steamapps")
         .join("common")

@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sysinfo::Disks;
 
-use super::install::{acf_field, appmanifest_path};
+use super::install::{acf_installdir, appmanifest_path};
 use super::marker::{AppSource, list_apps};
 
 /// One installed game's total footprint on the cartridge — every file keyed
@@ -95,7 +95,7 @@ pub fn usage(mount_point: &Path) -> Result<CartridgeUsage, String> {
         match app.source {
             AppSource::Steam => {
                 if let Ok(content) = fs::read_to_string(appmanifest_path(mount_point, app.app_id))
-                    && let Some(installdir) = acf_field(&content, "installdir")
+                    && let Some(installdir) = acf_installdir(&content)
                 {
                     bytes += size_of(
                         &mount_point
