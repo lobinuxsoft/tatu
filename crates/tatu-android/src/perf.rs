@@ -570,7 +570,7 @@ fn apply_files(files: &[(&str, &str)], s: &mut Sample) {
             let v = one("/kgsl-3d0/gpubusy")?;
             let mut n = v.split_whitespace().filter_map(|w| w.parse::<f64>().ok());
             let (busy, total) = (n.next()?, n.next()?);
-            (total > 0.0).then(|| (busy * 100.0 / total) as f32)
+            (total > 0.0).then_some((busy * 100.0 / total) as f32)
         })
         .or_else(|| {
             let digits: String = one("/utilisation")?
