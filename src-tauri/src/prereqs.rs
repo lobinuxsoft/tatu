@@ -346,7 +346,7 @@ mod tests {
     #[test]
     fn install_reports_game_dir_missing() {
         let bogus = std::path::Path::new("/does/not/exist/at/all/please");
-        let err = install_reframework(bogus).unwrap_err();
+        let err = install_reframework(bogus, &Cancel::new()).unwrap_err();
         match err {
             PrereqError::GameDirMissing(_) => {}
             other => panic!("unexpected: {other:?}"),
