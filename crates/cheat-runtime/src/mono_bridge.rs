@@ -101,7 +101,9 @@ impl MonoClient {
         self.stream.write_u8(Command::EnumImages as u8)?;
         self.stream.flush()?;
         let count = self.stream.read_u32()? as usize;
-        let mut out = Vec::with_capacity(count);
+        // The count comes off a local socket: don't let a bad value reserve
+        // gigabytes up front. The vector still grows if the list is real.
+        let mut out = Vec::with_capacity(count.min(4096));
         for _ in 0..count {
             let handle = self.stream.read_u64()?;
             let name = self.stream.read_string()?;

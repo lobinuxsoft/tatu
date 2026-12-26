@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tatu_net::{Cancel, NetError};
 
 pub const CE_VERSION: &str = "7.6.6";
 pub const CE_ZIP_URL: &str = "https://cheatengine.org/download/CheatEngineLinux766-6.zip";
@@ -30,8 +31,8 @@ pub enum CeStatus {
 pub enum CeError {
     #[error("could not resolve user data dir (XDG_DATA_HOME / HOME unset?)")]
     NoDataDir,
-    #[error("download failed: {0}")]
-    Download(Box<ureq::Error>),
+    #[error(transparent)]
+    Net(#[from] NetError),
     #[error("downloaded zip size {got} != expected {expected}")]
     SizeMismatch { got: u64, expected: u64 },
     #[error("downloaded zip SHA256 mismatch (expected {expected}, got {got})")]
@@ -42,12 +43,6 @@ pub enum CeError {
     BinaryMissing(PathBuf),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
-}
-
-impl From<ureq::Error> for CeError {
-    fn from(e: ureq::Error) -> Self {
-        Self::Download(Box::new(e))
-    }
 }
 
 pub fn install_dir() -> Result<PathBuf, CeError> {
@@ -89,14 +84,16 @@ pub fn status() -> CeStatus {
     }
 }
 
-pub fn ensure_installed() -> Result<CeInstall, CeError> {
+pub fn ensure_installed(cancel: &Cancel) -> Result<CeInstall, CeError> {
     if let CeStatus::Installed { version, binary } = status() {
         return Ok(CeInstall { binary, version });
     }
 
     let root = install_dir()?;
     std::fs::create_dir_all(&root)?;
-    let zip_bytes = download(CE_ZIP_URL)?;
+    let open = tatu_net::get(tatu_net::agent(), CE_ZIP_URL);
+    let zip_bytes = tatu_net::fetch(cancel, DOWNLOAD_LIMIT as u64, open)
+        .map_err(|e| e.context("download failed"))?;
     verify_size(&zip_bytes)?;
     verify_sha256(&zip_bytes, CE_ZIP_SHA256)?;
     extract(&zip_bytes, &root)?;
@@ -111,16 +108,6 @@ pub fn ensure_installed() -> Result<CeInstall, CeError> {
         binary,
         version: CE_VERSION.to_string(),
     })
-}
-
-fn download(url: &str) -> Result<Vec<u8>, CeError> {
-    let bytes = ureq::get(url)
-        .call()?
-        .body_mut()
-        .with_config()
-        .limit(DOWNLOAD_LIMIT as u64)
-        .read_to_vec()?;
-    Ok(bytes)
 }
 
 fn verify_size(bytes: &[u8]) -> Result<(), CeError> {
@@ -258,14 +245,14 @@ mod tests {
     #[test]
     #[ignore]
     fn ensure_installed_smoke() {
-        let install = ensure_installed().expect("install should succeed");
+        let install = ensure_installed(&Cancel::new()).expect("install should succeed");
         assert_eq!(install.version, CE_VERSION);
         assert!(
             install.binary.is_file(),
             "binary not at {}",
             install.binary.display()
         );
-        let again = ensure_installed().expect("second call should be idempotent");
+        let again = ensure_installed(&Cancel::new()).expect("second call should be idempotent");
         assert_eq!(again.binary, install.binary);
     }
 }

@@ -6,6 +6,7 @@ mod busy;
 mod cartridge;
 mod commands;
 mod disk;
+mod downloads;
 mod drm;
 mod egs_account;
 mod egs_download;
@@ -14,6 +15,7 @@ mod gog_download;
 mod hltb;
 mod installed;
 mod inventory;
+mod issue_report;
 mod non_steam_lookup;
 mod pc;
 mod shortcuts;
@@ -47,9 +49,9 @@ pub type SharedState = Mutex<AppState>;
 macro_rules! tracker_handler {
     ($($extra:path),* $(,)?) => {
         tauri::generate_handler![
+            downloads::cancel_download,
             commands::state_cmd::get_state,
             commands::state_cmd::get_game_context,
-            commands::state_cmd::get_settings,
             commands::state_cmd::save_settings,
             commands::state_cmd::save_completed,
             commands::state_cmd::save_completed_nonsteam,
@@ -67,7 +69,6 @@ macro_rules! tracker_handler {
             commands::drm_cmd::get_egs_game_drm,
             commands::drm_cmd::fetch_all_egs_drm,
             commands::gog_cmd::gog_login_url,
-            commands::gog_cmd::gog_is_connected,
             commands::gog_cmd::gog_connect,
             commands::gog_cmd::gog_disconnect,
             commands::gog_cmd::fetch_gog_library,
@@ -75,9 +76,7 @@ macro_rules! tracker_handler {
             commands::gog_cmd::fetch_gog_extra_details,
             commands::gog_cmd::gog_get_download_size,
             commands::gog_cmd::gog_download_game,
-            commands::gog_cmd::gog_cancel_download,
             commands::egs_cmd::egs_login_url,
-            commands::egs_cmd::egs_is_connected,
             commands::egs_cmd::egs_connect,
             commands::egs_cmd::egs_disconnect,
             commands::egs_cmd::fetch_egs_library,
@@ -85,7 +84,6 @@ macro_rules! tracker_handler {
             commands::egs_cmd::fetch_egs_extra_details,
             commands::egs_cmd::egs_get_download_size,
             commands::egs_cmd::egs_download_game,
-            commands::egs_cmd::egs_cancel_download,
             commands::collection_cmd::get_steam_favorites,
             commands::collection_cmd::list_steam_collections,
             commands::collection_cmd::import_completed_from_collection,
@@ -108,7 +106,6 @@ macro_rules! tracker_handler {
             commands::cartridge_cmd::fetch_cartridge_screenshots,
             commands::cartridge_cmd::fetch_cartridge_trailer,
             commands::cartridge_cmd::bundle_linux_runtime,
-            commands::cartridge_cmd::uninstall_from_cartridge,
             commands::cartridge_cmd::remove_from_cartridge,
             commands::cartridge_cmd::install_non_steam_to_cartridge,
             commands::cartridge_cmd::fetch_non_steam_cartridge_art,
@@ -156,7 +153,6 @@ macro_rules! tracker_handler {
             commands::pc_cmd::pc_launch_sync,
             commands::pc_cmd::pc_set_proton_upgrade,
             commands::pc_cmd::optiscaler_prepare,
-            commands::pc_cmd::pc_cancel_download,
             commands::pc_cmd::optiscaler_custom_options,
             commands::pc_cmd::optiscaler_install,
             commands::pc_cmd::optiscaler_revert,
@@ -168,7 +164,6 @@ macro_rules! tracker_handler {
             commands::android_cmd::android_connect,
             commands::android_perf_cmd::open_perf_window,
             commands::android_perf_cmd::perf_target,
-            commands::android_perf_cmd::perf_is_recording,
             commands::android_perf_cmd::perf_start,
             commands::android_perf_cmd::perf_stop,
             commands::android_perf_cmd::perf_probe,
@@ -179,6 +174,8 @@ macro_rules! tracker_handler {
             commands::android_perf_cmd::perf_delete,
             commands::update_cmd::update_check,
             commands::update_cmd::update_install,
+            commands::report_cmd::issue_report_draft,
+            commands::report_cmd::issue_report_link,
             $($extra),*
         ]
     };
@@ -202,10 +199,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(app_state))
         .manage(commands::window_cmd::DetailTarget::default())
-        .manage(commands::gog_cmd::GogDownloadCancel::default())
-        .manage(commands::egs_cmd::EgsDownloadCancel::default())
         .manage(commands::android_cmd::AndroidSendCancel::default())
-        .manage(std::sync::Arc::new(commands::pc_cmd::Downloads::default()))
+        .manage(std::sync::Arc::new(downloads::Downloads::default()))
         .manage(commands::pc_cmd::PcBusy::default())
         .manage(commands::android_perf_cmd::PerfTarget::default())
         .manage(commands::android_perf_cmd::PerfRecorder::default())

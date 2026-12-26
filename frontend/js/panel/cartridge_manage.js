@@ -1,4 +1,5 @@
 import { invoke } from "../tauri.js";
+import { cancelScope } from "../downloads.js";
 import { esc, formatBytes } from "../utils.js";
 import { renderFormatConfirm } from "../modals/format_cartridge.js";
 
@@ -281,6 +282,23 @@ async function prepareLauncher(drive, apps, includeTrailers) {
   const setStatus = msg => {
     result.innerHTML = `<div class="loading"><div class="spinner"></div><br>${esc(msg)}</div>`;
   };
+  // The steps that download can be cancelled; the ones before them only
+  // touch the drive.
+  const downloads = cancelScope();
+  const setDownloadStatus = msg => {
+    downloads.check();
+    setStatus(msg);
+    result.insertAdjacentHTML(
+      "beforeend",
+      `<div class="cartridge-actions"><button class="cartridge-btn-secondary" id="cartPrepareCancel">Cancelar</button></div>`
+    );
+    document.getElementById("cartPrepareCancel").onclick = e => {
+      e.target.disabled = true;
+      downloads.cancel();
+    };
+  };
+  // Best effort: one missing cover never stops the rest.
+  const fetchAsset = (command, args) => downloads.run(command, args).catch(() => {});
 
   // Found live-testing with the user: nothing stopped "Volver a discos" or
   // a second "Preparar launcher" click mid-run — either tears down the DOM
@@ -355,8 +373,8 @@ async function prepareLauncher(drive, apps, includeTrailers) {
       // Hundreds of MB copied from Tatu's own cache onto whatever drive is
       // plugged in — no network involved, but real disk write time on a
       // slow USB stick, same one #217 already found stalling under load.
-      setStatus("Preparando runtime de Linux (Proton)... puede tardar según la velocidad del disco.");
-      await invoke("bundle_linux_runtime", { mountPoint });
+      setDownloadStatus("Preparando runtime de Linux (Proton)... puede tardar según la velocidad del disco.");
+      await downloads.run("bundle_linux_runtime", { mountPoint });
     }
 
     // GOG apps carry a GOG product id in `app_id`, not a Steam appid, so
@@ -378,29 +396,29 @@ async function prepareLauncher(drive, apps, includeTrailers) {
     const nonSteamApps = apps.filter(a => a.source === "non_steam");
     for (let i = 0; i < steamApps.length; i++) {
       const app = steamApps[i];
-      setStatus(`Bajando arte, descripción y capturas (${i + 1}/${steamApps.length}): ${app.name}`);
+      setDownloadStatus(`Bajando arte, descripción y capturas (${i + 1}/${steamApps.length}): ${app.name}`);
       await Promise.all([
-        invoke("fetch_cartridge_art", { appId: app.app_id, mountPoint }).catch(() => {}),
-        invoke("fetch_cartridge_description", { appId: app.app_id, mountPoint }).catch(() => {}),
-        invoke("fetch_cartridge_screenshots", { appId: app.app_id, mountPoint }).catch(() => {}),
+        fetchAsset("fetch_cartridge_art", { appId: app.app_id, mountPoint }),
+        fetchAsset("fetch_cartridge_description", { appId: app.app_id, mountPoint }),
+        fetchAsset("fetch_cartridge_screenshots", { appId: app.app_id, mountPoint }),
       ]);
     }
     for (let i = 0; i < gogApps.length; i++) {
       const app = gogApps[i];
-      setStatus(`Bajando arte, descripción y capturas (GOG) (${i + 1}/${gogApps.length}): ${app.name}`);
+      setDownloadStatus(`Bajando arte, descripción y capturas (GOG) (${i + 1}/${gogApps.length}): ${app.name}`);
       await Promise.all([
-        invoke("fetch_gog_cartridge_art", { appId: app.app_id, title: app.name, mountPoint }).catch(() => {}),
-        invoke("fetch_gog_cartridge_description", { appId: app.app_id, title: app.name, mountPoint }).catch(() => {}),
-        invoke("fetch_gog_cartridge_screenshots", { appId: app.app_id, title: app.name, mountPoint }).catch(() => {}),
+        fetchAsset("fetch_gog_cartridge_art", { appId: app.app_id, title: app.name, mountPoint }),
+        fetchAsset("fetch_gog_cartridge_description", { appId: app.app_id, title: app.name, mountPoint }),
+        fetchAsset("fetch_gog_cartridge_screenshots", { appId: app.app_id, title: app.name, mountPoint }),
       ]);
     }
     for (let i = 0; i < nonSteamApps.length; i++) {
       const app = nonSteamApps[i];
-      setStatus(`Bajando arte, descripción y capturas (${i + 1}/${nonSteamApps.length}): ${app.name}`);
+      setDownloadStatus(`Bajando arte, descripción y capturas (${i + 1}/${nonSteamApps.length}): ${app.name}`);
       await Promise.all([
-        invoke("fetch_non_steam_cartridge_art", { nonSteamId: app.app_id, mountPoint }).catch(() => {}),
-        invoke("fetch_non_steam_cartridge_description", { nonSteamId: app.app_id, mountPoint }).catch(() => {}),
-        invoke("fetch_non_steam_cartridge_screenshots", { nonSteamId: app.app_id, mountPoint }).catch(() => {}),
+        fetchAsset("fetch_non_steam_cartridge_art", { nonSteamId: app.app_id, mountPoint }),
+        fetchAsset("fetch_non_steam_cartridge_description", { nonSteamId: app.app_id, mountPoint }),
+        fetchAsset("fetch_non_steam_cartridge_screenshots", { nonSteamId: app.app_id, mountPoint }),
       ]);
     }
 
@@ -410,20 +428,21 @@ async function prepareLauncher(drive, apps, includeTrailers) {
     if (includeTrailers) {
       for (let i = 0; i < steamApps.length; i++) {
         const app = steamApps[i];
-        setStatus(`Bajando trailer (${i + 1}/${steamApps.length}): ${app.name}...`);
-        await invoke("fetch_cartridge_trailer", { appId: app.app_id, mountPoint }).catch(() => {});
+        setDownloadStatus(`Bajando trailer (${i + 1}/${steamApps.length}): ${app.name}...`);
+        await fetchAsset("fetch_cartridge_trailer", { appId: app.app_id, mountPoint });
       }
       for (let i = 0; i < gogApps.length; i++) {
         const app = gogApps[i];
-        setStatus(`Bajando trailer (GOG) (${i + 1}/${gogApps.length}): ${app.name}...`);
-        await invoke("fetch_gog_cartridge_trailer", { appId: app.app_id, title: app.name, mountPoint }).catch(() => {});
+        setDownloadStatus(`Bajando trailer (GOG) (${i + 1}/${gogApps.length}): ${app.name}...`);
+        await fetchAsset("fetch_gog_cartridge_trailer", { appId: app.app_id, title: app.name, mountPoint });
       }
       for (let i = 0; i < nonSteamApps.length; i++) {
         const app = nonSteamApps[i];
-        setStatus(`Bajando trailer (${i + 1}/${nonSteamApps.length}): ${app.name}...`);
-        await invoke("fetch_non_steam_cartridge_trailer", { nonSteamId: app.app_id, mountPoint }).catch(() => {});
+        setDownloadStatus(`Bajando trailer (${i + 1}/${nonSteamApps.length}): ${app.name}...`);
+        await fetchAsset("fetch_non_steam_cartridge_trailer", { nonSteamId: app.app_id, mountPoint });
       }
     }
+    downloads.check();
 
     result.innerHTML =
       `<div class="import-result import-result-ok">✓ Cartucho listo — launcher instalado ` +
@@ -439,7 +458,9 @@ async function prepareLauncher(drive, apps, includeTrailers) {
       usageEl.outerHTML = renderUsage(usage);
     }
   } catch (e) {
-    result.innerHTML = `<div class="cartridge-warn">No se pudo terminar de preparar el cartucho: ${esc(String(e))}</div>`;
+    result.innerHTML = downloads.cancelled
+      ? `<div class="cartridge-guide">Descarga cancelada. El launcher ya quedó copiado: tocá "Preparar launcher" para bajar lo que falta.</div>`
+      : `<div class="cartridge-warn">No se pudo terminar de preparar el cartucho: ${esc(String(e))}</div>`;
   } finally {
     checkbox.disabled = false;
     backBtn.disabled = false;

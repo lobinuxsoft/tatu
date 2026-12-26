@@ -9,11 +9,12 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tatu_net::{Cancel, NetError, agent, explain};
 
 use super::custom_art::{is_local_art, local_ext, read_local_image};
+use crate::downloads::blocking;
 use crate::shortcuts::ArtworkSelection;
 
 const BASE_URL: &str = "https://www.steamgriddb.com/api/v2";
@@ -46,43 +47,6 @@ pub struct ArtImage {
     pub thumb: String,
 }
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(15)))
-            .build(),
-    )
-}
-
-/// Same agent, timed differently — SteamGridDB's "animated" picks (#328's
-/// own Filters panel exposes them) aren't small: confirmed live, a chosen
-/// capsule/hero pair for one game ran 33-46MB each. A single
-/// `timeout_global` (what `agent()` above uses, fine for its small JSON
-/// calls) has no idea a request is a 46MB body versus a dead server — it
-/// counts DNS+connect+headers+body as one lump sum, so the only way to
-/// make it survive a real big file is to also make it survive a genuinely
-/// hung connection for just as long.
-///
-/// `ureq` (checked directly, no version has this) doesn't expose a real
-/// idle/stall timeout — one that resets every time a byte arrives, only
-/// firing on an actual stall. Every knob it has is a cumulative cap over
-/// some phase. Splitting the phases is the closest fit available without
-/// hand-rolling raw socket reads or pulling in `curl` for its
-/// `low_speed_time`/`low_speed_limit` (a true stall detector, but a new
-/// dependency + FFI for one code path): connect/response-headers get a
-/// short, strict cap (if a server hasn't even replied by then, it never
-/// will); the body — where a 46MB file legitimately takes a while — gets
-/// its own long cap, uncontaminated by the fast phases before it.
-fn download_agent() -> ureq::Agent {
-    ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(15)))
-            .timeout_recv_body(Some(Duration::from_secs(300)))
-            .build(),
-    )
-}
-
 pub async fn search_games(api_key: String, term: String) -> Result<Vec<ArtSearchResult>, String> {
     tokio::task::spawn_blocking(move || {
         let url = format!(
@@ -93,10 +57,10 @@ pub async fn search_games(api_key: String, term: String) -> Result<Vec<ArtSearch
             .get(&url)
             .header("Authorization", &format!("Bearer {api_key}"))
             .call()
-            .map_err(|e| format!("SteamGridDB search failed: {e}"))?
+            .map_err(|e| explain("SteamGridDB search failed", e))?
             .into_body()
             .read_json()
-            .map_err(|e| format!("SteamGridDB search response parse failed: {e}"))?;
+            .map_err(|e| explain("SteamGridDB search response parse failed", e))?;
         Ok(resp.data)
     })
     .await
@@ -160,10 +124,10 @@ fn fetch_images_sync(
         .get(&url)
         .header("Authorization", &format!("Bearer {api_key}"))
         .call()
-        .map_err(|e| format!("SteamGridDB {kind} request failed: {e}"))?
+        .map_err(|e| explain(&format!("SteamGridDB {kind} request failed"), e))?
         .into_body()
         .read_json()
-        .map_err(|e| format!("SteamGridDB {kind} response parse failed: {e}"))?;
+        .map_err(|e| explain(&format!("SteamGridDB {kind} response parse failed"), e))?;
     if !resp.success {
         return Err(format!(
             "SteamGridDB reported an unsuccessful {kind} request"
@@ -221,10 +185,11 @@ pub async fn save_selected_artwork(
     mount_point: PathBuf,
     app_id: u64,
     selection: ArtworkSelection,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
+    blocking(cancel, move |cancel| {
         let dir = mount_point.join("assets").join(app_id.to_string());
-        let errors = save_selected_artwork_sync(&dir, &api_key, &selection);
+        let errors = save_selected_artwork_sync(&dir, &api_key, &selection, cancel);
         if errors.is_empty() {
             Ok(())
         } else {
@@ -232,7 +197,6 @@ pub async fn save_selected_artwork(
         }
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 /// Downloads whichever slots of `selection` are set to `dir/<slot>.<ext>` —
@@ -267,8 +231,8 @@ pub fn save_selected_artwork_sync(
     dir: &Path,
     api_key: &str,
     selection: &ArtworkSelection,
+    cancel: &Cancel,
 ) -> Vec<String> {
-    let agent = download_agent();
     let mut errors = Vec::new();
 
     let slots: [(&str, &str); 5] = [
@@ -282,15 +246,18 @@ pub fn save_selected_artwork_sync(
         if url.is_empty() {
             continue;
         }
-        if let Err(e) = download_one(&agent, dir, slot, url) {
-            errors.push(format!("{slot}: {e}"));
+        match download_one(cancel, dir, slot, url) {
+            Ok(()) => {}
+            // The rest would only say the same.
+            Err(NetError::Cancelled) => return vec![NetError::Cancelled.to_string()],
+            Err(e) => errors.push(explain(slot, e)),
         }
     }
 
     if !selection.grid_portrait.is_empty()
-        && let Err(e) = write_launcher_card(&agent, dir, api_key, selection)
+        && let Err(e) = write_launcher_card(cancel, dir, api_key, selection)
     {
-        errors.push(format!("card: {e}"));
+        errors.push(explain("card", e));
     }
     errors
 }
@@ -310,21 +277,21 @@ pub fn save_selected_artwork_sync(
 /// "not an error" precedent `fetch_cartridge_art`'s own doc comment already
 /// sets for "no match found".
 fn write_launcher_card(
-    agent: &ureq::Agent,
+    cancel: &Cancel,
     dir: &Path,
     api_key: &str,
     selection: &ArtworkSelection,
-) -> Result<(), String> {
+) -> Result<(), NetError> {
     let mut url = selection.grid_portrait.clone();
-    let mut bytes = fetch_bytes(agent, &url)?;
+    let mut bytes = fetch_bytes(cancel, &url)?;
     if looks_animated(&bytes) {
         let Some(replacement) = resolve_static_grid(api_key, selection) else {
             return Ok(());
         };
         url = replacement;
-        bytes = fetch_bytes(agent, &url)?;
+        bytes = fetch_bytes(cancel, &url)?;
     }
-    write_slot_file(dir, "card", &url_ext(&url), &bytes)
+    write_slot_file(dir, "card", &url_ext(&url), &bytes).map_err(NetError::Failed)
 }
 
 /// Animated WebP always carries an `ANIM` chunk right after the mandatory
@@ -355,13 +322,8 @@ fn resolve_static_grid(api_key: &str, selection: &ArtworkSelection) -> Option<St
         .map(|i| i.url)
 }
 
-/// `ureq` caps a response body at 10MB by default (a safety limit, not a
-/// timeout — confirmed live: this, not the timeouts above, was the real
-/// reason every animated pick failed, with the honest error
-/// "response body is larger than request limit: 10485760" once errors
-/// stopped being swallowed). SteamGridDB's animated hero images ran up to
-/// 46MB in the same live case, so the override needs real headroom, not
-/// just past the default.
+/// SteamGridDB's animated hero images ran up to 46 MB (confirmed live), so
+/// this leaves real headroom.
 const MAX_ART_BYTES: u64 = 100 * 1024 * 1024;
 
 /// File extension for a slot's saved copy. A local pick (#373) goes by its
@@ -380,24 +342,18 @@ fn url_ext(url: &str) -> String {
 
 /// A slot is either an SGDB URL or, since #373, a local image the user
 /// picked — the latter is just read from disk, same size cap.
-fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
+fn fetch_bytes(cancel: &Cancel, url: &str) -> Result<Vec<u8>, NetError> {
     if is_local_art(url) {
-        return read_local_image(Path::new(url)).map(|(bytes, _)| bytes);
+        return read_local_image(Path::new(url))
+            .map(|(bytes, _)| bytes)
+            .map_err(NetError::Failed);
     }
-    agent
-        .get(url)
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_body()
-        .with_config()
-        .limit(MAX_ART_BYTES)
-        .read_to_vec()
-        .map_err(|e| e.to_string())
+    tatu_net::fetch(cancel, MAX_ART_BYTES, tatu_net::get(agent(), url))
 }
 
-fn download_one(agent: &ureq::Agent, dir: &Path, slot: &str, url: &str) -> Result<(), String> {
-    let bytes = fetch_bytes(agent, url)?;
-    write_slot_file(dir, slot, &url_ext(url), &bytes)
+fn download_one(cancel: &Cancel, dir: &Path, slot: &str, url: &str) -> Result<(), NetError> {
+    let bytes = fetch_bytes(cancel, url)?;
+    write_slot_file(dir, slot, &url_ext(url), &bytes).map_err(NetError::Failed)
 }
 
 /// Writes `dir/<stem>.<ext>`, first removing any `<stem>.*` with another
@@ -442,7 +398,7 @@ mod tests {
             grid_portrait: picked.to_string_lossy().into_owned(),
             ..Default::default()
         };
-        let errors = save_selected_artwork_sync(&dir, "", &selection);
+        let errors = save_selected_artwork_sync(&dir, "", &selection, &Cancel::new());
         assert!(errors.is_empty(), "{errors:?}");
 
         assert_eq!(fs::read(dir.join("grid.png")).unwrap(), PNG);

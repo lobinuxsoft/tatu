@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tatu_net::{Agent, Cancel, NetError, explain};
 
+use crate::downloads::blocking;
 use crate::shortcuts::ArtworkSelection;
 
 #[derive(Debug, Deserialize)]
@@ -93,17 +96,24 @@ pub async fn fetch_cartridge_art(
     api_key: String,
     mount_point: PathBuf,
     app_id: u64,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || fetch_cartridge_art_sync(&api_key, &mount_point, app_id))
-        .await
-        .map_err(|e| format!("Task error: {e}"))?
+    blocking(cancel, move |cancel| {
+        fetch_cartridge_art_sync(&api_key, &mount_point, app_id, cancel)
+    })
+    .await
 }
 
-fn fetch_cartridge_art_sync(api_key: &str, mount_point: &Path, app_id: u64) -> Result<(), String> {
+fn fetch_cartridge_art_sync(
+    api_key: &str,
+    mount_point: &Path,
+    app_id: u64,
+    cancel: &Cancel,
+) -> Result<(), String> {
     if api_key.is_empty() {
         return Err("No SteamGridDB API key configured".to_string());
     }
-    let agent = new_steamgriddb_agent();
+    let agent = tatu_net::agent();
 
     let grids: GridsResponse = agent
         .get(format!(
@@ -111,12 +121,12 @@ fn fetch_cartridge_art_sync(api_key: &str, mount_point: &Path, app_id: u64) -> R
         ))
         .header("Authorization", &format!("Bearer {api_key}"))
         .call()
-        .map_err(|e| format!("SteamGridDB request failed: {e}"))?
+        .map_err(|e| explain("SteamGridDB request failed", e))?
         .into_body()
         .read_json()
-        .map_err(|e| format!("SteamGridDB response parse failed: {e}"))?;
+        .map_err(|e| explain("SteamGridDB response parse failed", e))?;
 
-    save_first_grid_image(&agent, mount_point, app_id, grids)
+    save_first_grid_image(cancel, mount_point, app_id, grids)
 }
 
 /// SteamGridDB art for a GOG game, every slot a Steam shortcut can show
@@ -141,12 +151,12 @@ pub async fn fetch_gog_cartridge_art(
     mount_point: PathBuf,
     app_id: u64,
     title: String,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        fetch_gog_cartridge_art_sync(&api_key, &mount_point, app_id, &title)
+    blocking(cancel, move |cancel| {
+        fetch_gog_cartridge_art_sync(&api_key, &mount_point, app_id, &title, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 /// Where a GOG game's art lives on SteamGridDB.
@@ -175,13 +185,14 @@ fn fetch_gog_cartridge_art_sync(
     mount_point: &Path,
     app_id: u64,
     title: &str,
+    cancel: &Cancel,
 ) -> Result<(), String> {
     if api_key.is_empty() {
         return Err("No SteamGridDB API key configured".to_string());
     }
-    let agent = new_steamgriddb_agent();
+    let agent = tatu_net::agent();
 
-    let target = match find_steam_appid_by_title(&agent, title) {
+    let target = match find_steam_appid_by_title(agent, title) {
         Some(steam_app_id) => SgdbTarget::Steam(steam_app_id),
         None => {
             let search: SteamGridDbSearch = agent
@@ -191,10 +202,10 @@ fn fetch_gog_cartridge_art_sync(
                 ))
                 .header("Authorization", &format!("Bearer {api_key}"))
                 .call()
-                .map_err(|e| format!("SteamGridDB search failed: {e}"))?
+                .map_err(|e| explain("SteamGridDB search failed", e))?
                 .into_body()
                 .read_json()
-                .map_err(|e| format!("SteamGridDB search response parse failed: {e}"))?;
+                .map_err(|e| explain("SteamGridDB search response parse failed", e))?;
             if !search.success {
                 return Err("SteamGridDB reported an unsuccessful search".to_string());
             }
@@ -208,10 +219,10 @@ fn fetch_gog_cartridge_art_sync(
     // The grids call decides whether there's anything at all (same as the
     // old portrait-only pick); hero/logo/icon are extras — one of them
     // failing still leaves the rest worth writing.
-    let grids = fetch_sgdb_images(&agent, api_key, &target.url("grids"))?;
+    let grids = fetch_sgdb_images(agent, api_key, &target.url("grids"))?;
     let mut errors = Vec::new();
     let mut extra = |kind: &str| -> Vec<GridImage> {
-        fetch_sgdb_images(&agent, api_key, &target.url(kind)).unwrap_or_else(|e| {
+        fetch_sgdb_images(agent, api_key, &target.url(kind)).unwrap_or_else(|e| {
             errors.push(e);
             Vec::new()
         })
@@ -230,7 +241,7 @@ fn fetch_gog_cartridge_art_sync(
 
     let dir = mount_point.join("assets").join(app_id.to_string());
     errors.extend(super::artwork_search::save_selected_artwork_sync(
-        &dir, api_key, &selection,
+        &dir, api_key, &selection, cancel,
     ));
     if errors.is_empty() {
         Ok(())
@@ -239,19 +250,15 @@ fn fetch_gog_cartridge_art_sync(
     }
 }
 
-fn fetch_sgdb_images(
-    agent: &ureq::Agent,
-    api_key: &str,
-    url: &str,
-) -> Result<Vec<GridImage>, String> {
+fn fetch_sgdb_images(agent: &Agent, api_key: &str, url: &str) -> Result<Vec<GridImage>, String> {
     let response: GridsResponse = agent
         .get(url)
         .header("Authorization", &format!("Bearer {api_key}"))
         .call()
-        .map_err(|e| format!("SteamGridDB request failed: {e}"))?
+        .map_err(|e| explain("SteamGridDB request failed", e))?
         .into_body()
         .read_json()
-        .map_err(|e| format!("SteamGridDB response parse failed: {e}"))?;
+        .map_err(|e| explain("SteamGridDB response parse failed", e))?;
     if !response.success {
         return Err("SteamGridDB reported an unsuccessful request".to_string());
     }
@@ -293,19 +300,11 @@ fn pick_auto_artwork(
     }
 }
 
-fn new_steamgriddb_agent() -> ureq::Agent {
-    ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(15)))
-            .build(),
-    )
-}
-
 /// Downloads and saves the first grid image in `grids` to
 /// `assets/<app_id>/grid.<ext>`, if any — no match is not an error (see
 /// `fetch_cartridge_art`'s own doc comment).
 fn save_first_grid_image(
-    agent: &ureq::Agent,
+    cancel: &Cancel,
     mount_point: &Path,
     app_id: u64,
     grids: GridsResponse,
@@ -318,13 +317,8 @@ fn save_first_grid_image(
     };
 
     let ext = extension_of(&image.url);
-    let bytes = agent
-        .get(&image.url)
-        .call()
-        .map_err(|e| format!("Cover art download failed: {e}"))?
-        .into_body()
-        .read_to_vec()
-        .map_err(|e| format!("Cover art read failed: {e}"))?;
+    let bytes =
+        fetch_image(cancel, &image.url).map_err(|e| explain("Cover art download failed", e))?;
 
     let dir = mount_point.join("assets").join(app_id.to_string());
     fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
@@ -335,6 +329,11 @@ fn save_first_grid_image(
     remove_grid_art(&dir);
     fs::write(dir.join(format!("grid.{ext}")), bytes)
         .map_err(|e| format!("Cannot write grid art: {e}"))
+}
+
+/// One cover or screenshot. 10 MB is far past any real one.
+fn fetch_image(cancel: &Cancel, url: &str) -> Result<Vec<u8>, NetError> {
+    tatu_net::fetch(cancel, 10 << 20, tatu_net::get(tatu_net::agent(), url))
 }
 
 /// Deletes any existing `grid.*` file in `dir`, if present.
@@ -358,19 +357,16 @@ fn remove_grid_art(dir: &Path) {
 /// (missing key, `success: false`, or absent `data`) — shared by every
 /// Steam-appdetails-backed asset fetch, native Steam or GOG-via-Steam-match
 /// alike, so the request/parse shape only lives in one place.
-fn fetch_appdetails(
-    agent: &ureq::Agent,
-    steam_app_id: u64,
-) -> Result<Option<AppDetailsData>, String> {
+fn fetch_appdetails(agent: &Agent, steam_app_id: u64) -> Result<Option<AppDetailsData>, String> {
     let mut response: HashMap<String, AppDetailsEntry> = agent
         .get(format!(
             "https://store.steampowered.com/api/appdetails?appids={steam_app_id}"
         ))
         .call()
-        .map_err(|e| format!("Steam appdetails request failed: {e}"))?
+        .map_err(|e| explain("Steam appdetails request failed", e))?
         .into_body()
         .read_json()
-        .map_err(|e| format!("Steam appdetails response parse failed: {e}"))?;
+        .map_err(|e| explain("Steam appdetails response parse failed", e))?;
     Ok(response
         .remove(&steam_app_id.to_string())
         .and_then(|entry| entry.success.then_some(entry.data).flatten()))
@@ -399,12 +395,12 @@ pub async fn fetch_live_steam_preview(
     steam_app_id: u64,
 ) -> Result<LiveSteamPreview, String> {
     tokio::task::spawn_blocking(move || {
-        let agent = new_steamgriddb_agent();
-        let details = fetch_appdetails(&agent, steam_app_id)?;
+        let agent = tatu_net::agent();
+        let details = fetch_appdetails(agent, steam_app_id)?;
         let grid_url = if steamgriddb_api_key.is_empty() {
             None
         } else {
-            fetch_grid_url_sync(&agent, &steamgriddb_api_key, steam_app_id)
+            fetch_grid_url_sync(agent, &steamgriddb_api_key, steam_app_id)
         };
         Ok(LiveSteamPreview {
             name: details
@@ -429,7 +425,7 @@ pub async fn fetch_live_steam_preview(
 /// the download+disk-write — just the URL, for immediate display. No match
 /// (or a request failure) is `None`, not an error: the description half of
 /// the preview is still worth showing on its own.
-fn fetch_grid_url_sync(agent: &ureq::Agent, api_key: &str, steam_app_id: u64) -> Option<String> {
+fn fetch_grid_url_sync(agent: &Agent, api_key: &str, steam_app_id: u64) -> Option<String> {
     let grids: GridsResponse = agent
         .get(format!(
             "https://www.steamgriddb.com/api/v2/grids/steam/{steam_app_id}"
@@ -456,7 +452,7 @@ fn fetch_grid_url_sync(agent: &ureq::Agent, api_key: &str, steam_app_id: u64) ->
 /// already applies to its own cross-catalog title search, for the same
 /// reason: the first "similar" result is not good enough, a wrong appid
 /// would cache a completely different game's art under this one.
-fn find_steam_appid_by_title(agent: &ureq::Agent, title: &str) -> Option<u64> {
+fn find_steam_appid_by_title(agent: &Agent, title: &str) -> Option<u64> {
     #[derive(Deserialize)]
     struct SearchResponse {
         #[serde(default)]
@@ -488,12 +484,15 @@ fn find_steam_appid_by_title(agent: &ureq::Agent, title: &str) -> Option<u64> {
 /// cover art above. Steam's `appdetails` endpoint is public, no API key.
 /// Always re-fetched, same "cheap enough to just redo it" reasoning as the
 /// cover art.
-pub async fn fetch_cartridge_description(mount_point: PathBuf, app_id: u64) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        fetch_cartridge_description_sync(&mount_point, app_id, app_id)
+pub async fn fetch_cartridge_description(
+    mount_point: PathBuf,
+    app_id: u64,
+    cancel: Cancel,
+) -> Result<(), String> {
+    blocking(cancel, move |cancel| {
+        fetch_cartridge_description_sync(&mount_point, app_id, app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 /// Same as `fetch_cartridge_description`, for a GOG app matched to a Steam
@@ -504,16 +503,16 @@ pub async fn fetch_gog_cartridge_description(
     mount_point: PathBuf,
     app_id: u64,
     title: String,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        let agent = new_steamgriddb_agent();
-        let Some(steam_app_id) = find_steam_appid_by_title(&agent, &title) else {
+    blocking(cancel, move |cancel| {
+        let agent = tatu_net::agent();
+        let Some(steam_app_id) = find_steam_appid_by_title(agent, &title) else {
             return Ok(());
         };
-        fetch_cartridge_description_sync(&mount_point, app_id, steam_app_id)
+        fetch_cartridge_description_sync(&mount_point, app_id, steam_app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 /// Same as `fetch_cartridge_description`, for a non-Steam shortcut (#236) —
@@ -525,27 +524,29 @@ pub async fn fetch_non_steam_cartridge_description(
     mount_point: PathBuf,
     asset_app_id: u64,
     steam_app_id: u64,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        fetch_cartridge_description_sync(&mount_point, asset_app_id, steam_app_id)
+    blocking(cancel, move |cancel| {
+        fetch_cartridge_description_sync(&mount_point, asset_app_id, steam_app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 pub(crate) fn fetch_cartridge_description_sync(
     mount_point: &Path,
     asset_app_id: u64,
     steam_app_id: u64,
+    cancel: &Cancel,
 ) -> Result<(), String> {
-    let agent = new_steamgriddb_agent();
-    let Some(description) = fetch_appdetails(&agent, steam_app_id)?
+    let agent = tatu_net::agent();
+    let Some(description) = fetch_appdetails(agent, steam_app_id)?
         .map(|d| d.short_description)
         .filter(|d| !d.is_empty())
     else {
         return Ok(());
     };
 
+    cancel.check()?;
     let dir = mount_point.join("assets").join(asset_app_id.to_string());
     fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     fs::write(dir.join("description.txt"), description)
@@ -561,12 +562,15 @@ pub(crate) fn fetch_cartridge_description_sync(
 /// set essentially never changes, and re-downloading every one of them
 /// (often a dozen-plus, unlike a single grid image) on every "Preparar
 /// launcher" click would add up as a cartridge's library grows.
-pub async fn fetch_cartridge_screenshots(mount_point: PathBuf, app_id: u64) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        fetch_cartridge_screenshots_sync(&mount_point, app_id, app_id)
+pub async fn fetch_cartridge_screenshots(
+    mount_point: PathBuf,
+    app_id: u64,
+    cancel: Cancel,
+) -> Result<(), String> {
+    blocking(cancel, move |cancel| {
+        fetch_cartridge_screenshots_sync(&mount_point, app_id, app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 /// Same as `fetch_cartridge_screenshots`, for a GOG app matched to a Steam
@@ -575,16 +579,16 @@ pub async fn fetch_gog_cartridge_screenshots(
     mount_point: PathBuf,
     app_id: u64,
     title: String,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        let agent = new_steamgriddb_agent();
-        let Some(steam_app_id) = find_steam_appid_by_title(&agent, &title) else {
+    blocking(cancel, move |cancel| {
+        let agent = tatu_net::agent();
+        let Some(steam_app_id) = find_steam_appid_by_title(agent, &title) else {
             return Ok(());
         };
-        fetch_cartridge_screenshots_sync(&mount_point, app_id, steam_app_id)
+        fetch_cartridge_screenshots_sync(&mount_point, app_id, steam_app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 /// Same as `fetch_non_steam_cartridge_description`, for screenshots.
@@ -592,18 +596,19 @@ pub async fn fetch_non_steam_cartridge_screenshots(
     mount_point: PathBuf,
     asset_app_id: u64,
     steam_app_id: u64,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        fetch_cartridge_screenshots_sync(&mount_point, asset_app_id, steam_app_id)
+    blocking(cancel, move |cancel| {
+        fetch_cartridge_screenshots_sync(&mount_point, asset_app_id, steam_app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 pub(crate) fn fetch_cartridge_screenshots_sync(
     mount_point: &Path,
     asset_app_id: u64,
     steam_app_id: u64,
+    cancel: &Cancel,
 ) -> Result<(), String> {
     let dir = mount_point
         .join("assets")
@@ -613,27 +618,28 @@ pub(crate) fn fetch_cartridge_screenshots_sync(
         return Ok(());
     }
 
-    let agent = new_steamgriddb_agent();
-    let screenshots = fetch_appdetails(&agent, steam_app_id)?
+    let agent = tatu_net::agent();
+    let screenshots = fetch_appdetails(agent, steam_app_id)?
         .map(|d| d.screenshots)
         .unwrap_or_default();
     if screenshots.is_empty() {
         return Ok(());
     }
 
+    cancel.check()?;
     fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
-    for (i, shot) in screenshots.iter().enumerate() {
-        let bytes = agent
-            .get(&shot.path_full)
-            .call()
-            .map_err(|e| format!("Screenshot {i} download failed: {e}"))?
-            .into_body()
-            .read_to_vec()
-            .map_err(|e| format!("Screenshot {i} read failed: {e}"))?;
+    let result = screenshots.iter().enumerate().try_for_each(|(i, shot)| {
+        let bytes = fetch_image(cancel, &shot.path_full)
+            .map_err(|e| explain(&format!("Screenshot {i} download failed"), e))?;
         fs::write(dir.join(format!("{i:02}.jpg")), bytes)
-            .map_err(|e| format!("Cannot write screenshot {i}: {e}"))?;
+            .map_err(|e| format!("Cannot write screenshot {i}: {e}"))
+    });
+    // A folder with some of them counts as done next time (see above), so an
+    // interrupted set must not stay.
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&dir);
     }
-    Ok(())
+    result
 }
 
 /// Caches this app's Steam store trailer, transcoded to Ogg Theora
@@ -648,10 +654,15 @@ pub(crate) fn fetch_cartridge_screenshots_sync(
 /// is not fatal to the batch this runs in: the launcher (#204) already
 /// falls back to a cached screenshot or the blurred cover art when this
 /// file is absent.
-pub async fn fetch_cartridge_trailer(mount_point: PathBuf, app_id: u64) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || fetch_cartridge_trailer_sync(&mount_point, app_id, app_id))
-        .await
-        .map_err(|e| format!("Task error: {e}"))?
+pub async fn fetch_cartridge_trailer(
+    mount_point: PathBuf,
+    app_id: u64,
+    cancel: Cancel,
+) -> Result<(), String> {
+    blocking(cancel, move |cancel| {
+        fetch_cartridge_trailer_sync(&mount_point, app_id, app_id, cancel)
+    })
+    .await
 }
 
 /// Same as `fetch_cartridge_trailer`, for a GOG app matched to a Steam
@@ -660,16 +671,16 @@ pub async fn fetch_gog_cartridge_trailer(
     mount_point: PathBuf,
     app_id: u64,
     title: String,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        let agent = new_steamgriddb_agent();
-        let Some(steam_app_id) = find_steam_appid_by_title(&agent, &title) else {
+    blocking(cancel, move |cancel| {
+        let agent = tatu_net::agent();
+        let Some(steam_app_id) = find_steam_appid_by_title(agent, &title) else {
             return Ok(());
         };
-        fetch_cartridge_trailer_sync(&mount_point, app_id, steam_app_id)
+        fetch_cartridge_trailer_sync(&mount_point, app_id, steam_app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 /// Same as `fetch_non_steam_cartridge_description`, for the trailer — see
@@ -678,18 +689,19 @@ pub async fn fetch_non_steam_cartridge_trailer(
     mount_point: PathBuf,
     asset_app_id: u64,
     steam_app_id: u64,
+    cancel: Cancel,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        fetch_cartridge_trailer_sync(&mount_point, asset_app_id, steam_app_id)
+    blocking(cancel, move |cancel| {
+        fetch_cartridge_trailer_sync(&mount_point, asset_app_id, steam_app_id, cancel)
     })
     .await
-    .map_err(|e| format!("Task error: {e}"))?
 }
 
 fn fetch_cartridge_trailer_sync(
     mount_point: &Path,
     asset_app_id: u64,
     steam_app_id: u64,
+    cancel: &Cancel,
 ) -> Result<(), String> {
     let dir = mount_point.join("assets").join(asset_app_id.to_string());
     let dest = dir.join("trailer.ogv");
@@ -697,8 +709,8 @@ fn fetch_cartridge_trailer_sync(
         return Ok(());
     }
 
-    let agent = new_steamgriddb_agent();
-    let Some(master_url) = fetch_appdetails(&agent, steam_app_id)?
+    let agent = tatu_net::agent();
+    let Some(master_url) = fetch_appdetails(agent, steam_app_id)?
         .and_then(|d| d.movies.into_iter().find_map(|m| m.hls_h264))
     else {
         return Ok(());
@@ -724,10 +736,10 @@ fn fetch_cartridge_trailer_sync(
     let playlist = agent
         .get(&master_url)
         .call()
-        .map_err(|e| format!("HLS master playlist request failed: {e}"))?
+        .map_err(|e| explain("HLS master playlist request failed", e))?
         .into_body()
         .read_to_string()
-        .map_err(|e| format!("HLS master playlist read failed: {e}"))?;
+        .map_err(|e| explain("HLS master playlist read failed", e))?;
     let Some((video_url, audio_url)) = pick_hls_rendition(&master_url, &playlist) else {
         return Ok(());
     };
@@ -736,6 +748,7 @@ fn fetch_cartridge_trailer_sync(
         return Err("ffmpeg not found on this system — install it to cache trailers".to_string());
     }
 
+    cancel.check()?;
     fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     // ffmpeg picks its output muxer from the file extension unless told
     // otherwise — the atomic-write `.part` suffix (same pattern runtime.rs
@@ -751,7 +764,8 @@ fn fetch_cartridge_trailer_sync(
     // keeps the width even (required by most video codecs) while `min(...)`
     // never upscales a source that's already smaller than 480p.
     let part = dir.join("trailer.ogv.part");
-    let output = Command::new("ffmpeg")
+    let mut ffmpeg = Command::new("ffmpeg");
+    ffmpeg
         .args([
             "-y",
             "-i",
@@ -775,9 +789,10 @@ fn fetch_cartridge_trailer_sync(
             "-f",
             "ogg",
         ])
-        .arg(&part)
-        .output()
-        .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
+        .arg(&part);
+    let output = run_until_cancelled(&mut ffmpeg, cancel).inspect_err(|_| {
+        let _ = fs::remove_file(&part);
+    })?;
     if !output.status.success() {
         let _ = fs::remove_file(&part);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -785,6 +800,42 @@ fn fetch_cartridge_trailer_sync(
         return Err(format!("ffmpeg failed: {tail}"));
     }
     fs::rename(&part, &dest).map_err(|e| format!("Cannot finalize trailer file: {e}"))
+}
+
+/// `command` to its end, or killed on `cancel`: ffmpeg does its own
+/// downloading, so this is what cancels it.
+fn run_until_cancelled(command: &mut Command, cancel: &Cancel) -> Result<Output, String> {
+    let failed = |e: std::io::Error| format!("Failed to run ffmpeg: {e}");
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    // Drained on the side: a full pipe would stop ffmpeg.
+    let stderr = child.stderr.take();
+    let log = std::thread::spawn(move || {
+        let mut log = Vec::new();
+        if let Some(mut stderr) = stderr {
+            let _ = stderr.read_to_end(&mut log);
+        }
+        log
+    });
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(failed)? {
+            break status;
+        }
+        if let Err(e) = cancel.sleep(Duration::from_millis(200)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e.into());
+        }
+    };
+    Ok(Output {
+        status,
+        stdout: Vec::new(),
+        stderr: log.join().unwrap_or_default(),
+    })
 }
 
 /// Resolves a modest-quality (largest rendition at or under 480p, falling
@@ -916,7 +967,7 @@ mod tests {
     #[test]
     fn gog_art_without_api_key_is_refused_before_any_request() {
         let dir = tempfile::tempdir().unwrap();
-        let err = fetch_gog_cartridge_art_sync("", dir.path(), 1, "x").unwrap_err();
+        let err = fetch_gog_cartridge_art_sync("", dir.path(), 1, "x", &Cancel::new()).unwrap_err();
         assert!(err.contains("No SteamGridDB API key"));
     }
 
@@ -944,7 +995,7 @@ mod tests {
     #[test]
     fn missing_api_key_is_refused_before_any_request() {
         let dir = tempfile::tempdir().unwrap();
-        let err = fetch_cartridge_art_sync("", dir.path(), 1).unwrap_err();
+        let err = fetch_cartridge_art_sync("", dir.path(), 1, &Cancel::new()).unwrap_err();
         assert!(err.contains("No SteamGridDB API key"));
     }
 
@@ -955,7 +1006,7 @@ mod tests {
         fs::create_dir_all(&app_dir).unwrap();
         fs::write(app_dir.join("trailer.ogv"), b"already here").unwrap();
 
-        fetch_cartridge_trailer_sync(dir.path(), 1, 1).unwrap();
+        fetch_cartridge_trailer_sync(dir.path(), 1, 1, &Cancel::new()).unwrap();
 
         assert_eq!(
             fs::read(app_dir.join("trailer.ogv")).unwrap(),
@@ -970,7 +1021,7 @@ mod tests {
         fs::create_dir_all(&shots_dir).unwrap();
         fs::write(shots_dir.join("00.jpg"), b"already here").unwrap();
 
-        fetch_cartridge_screenshots_sync(dir.path(), 1, 1).unwrap();
+        fetch_cartridge_screenshots_sync(dir.path(), 1, 1, &Cancel::new()).unwrap();
 
         let entries: Vec<_> = fs::read_dir(&shots_dir).unwrap().collect();
         assert_eq!(entries.len(), 1);
@@ -1018,5 +1069,28 @@ v0.m3u8\n\
 v1.m3u8\n";
         let (video, _) = pick_hls_rendition(master, playlist).unwrap();
         assert_eq!(video, "https://video.example/x/v1.m3u8");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cancel_kills_the_program_it_is_waiting_for() {
+        let cancel = Cancel::new();
+        let button = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            button.cancel();
+        });
+        let started = std::time::Instant::now();
+        let got = run_until_cancelled(Command::new("sleep").arg("20"), &cancel);
+        assert_eq!(got.unwrap_err(), "Descarga cancelada");
+        assert!(started.elapsed() < Duration::from_secs(5));
+
+        let done = run_until_cancelled(
+            Command::new("sh").args(["-c", "echo why >&2; exit 3"]),
+            &Cancel::new(),
+        )
+        .unwrap();
+        assert_eq!(done.status.code(), Some(3));
+        assert_eq!(done.stderr, b"why\n");
     }
 }

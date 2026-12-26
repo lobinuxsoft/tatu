@@ -61,7 +61,16 @@ pub fn find_module_symbol(
     module_pattern: &str,
     symbol: &str,
 ) -> Result<u64, ElfSymError> {
-    let entries = collect_module_entries(pid, module_pattern)?;
+    let entries = collect_module_entries(pid, |path| path.contains(module_pattern))?;
+    symbol_in_entries(pid, entries, module_pattern, symbol)
+}
+
+fn symbol_in_entries(
+    pid: Pid,
+    entries: Vec<ModuleEntry>,
+    module_pattern: &str,
+    symbol: &str,
+) -> Result<u64, ElfSymError> {
     if entries.is_empty() {
         return Err(ElfSymError::ModuleNotFound {
             pattern: module_pattern.to_string(),
@@ -69,7 +78,13 @@ pub fn find_module_symbol(
         });
     }
     for entry in entries {
-        let bytes = match fs::read(&entry.path) {
+        // The path in `maps` is the one the game sees. A game inside the
+        // Steam Linux Runtime container has its own libc at that path, which
+        // on the host is another file or nothing: read it through the game's
+        // own root first, or the offsets come from the wrong libc and the
+        // remote call jumps into random code.
+        let in_root = format!("/proc/{}/root{}", pid.as_raw(), entry.path);
+        let bytes = match fs::read(&in_root).or_else(|_| fs::read(&entry.path)) {
             Ok(b) => b,
             Err(_) => continue,
         };
@@ -101,7 +116,7 @@ pub fn find_module_symbol(
 /// path contains `module_pattern`. Useful for "load + known offset"
 /// resolution where the offset is hand-curated.
 pub fn find_module_base(pid: Pid, module_pattern: &str) -> Result<u64, ElfSymError> {
-    let entries = collect_module_entries(pid, module_pattern)?;
+    let entries = collect_module_entries(pid, |path| path.contains(module_pattern))?;
     entries
         .into_iter()
         .next()
@@ -116,7 +131,15 @@ pub fn find_module_base(pid: Pid, module_pattern: &str) -> Result<u64, ElfSymErr
 /// Equivalent to `find_module_symbol(pid, "libc", name)` but kept as a
 /// free function so existing call sites stay short.
 pub fn find_libc_symbol(pid: Pid, name: &str) -> Result<u64, ElfSymError> {
-    find_module_symbol(pid, "libc", name)
+    // Match libc itself by file name: `contains("libc")` also matched
+    // libcap, libcrypto, libc++..., and the first match won.
+    let entries = collect_module_entries(pid, is_libc_path)?;
+    symbol_in_entries(pid, entries, "libc", name)
+}
+
+fn is_libc_path(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name == "libc.so.6" || name == "libc.so" || (name.starts_with("libc-") && name.ends_with(".so"))
 }
 
 #[derive(Debug)]
@@ -132,7 +155,10 @@ impl ModuleEntry {
     }
 }
 
-fn collect_module_entries(pid: Pid, pattern: &str) -> Result<Vec<ModuleEntry>, ElfSymError> {
+fn collect_module_entries(
+    pid: Pid,
+    matches: impl Fn(&str) -> bool,
+) -> Result<Vec<ModuleEntry>, ElfSymError> {
     let maps = fs::read_to_string(format!("/proc/{}/maps", pid.as_raw()))?;
     let mut seen: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
@@ -140,7 +166,7 @@ fn collect_module_entries(pid: Pid, pattern: &str) -> Result<Vec<ModuleEntry>, E
         let Some(entry) = parse_maps_line(line) else {
             continue;
         };
-        if !entry.path.contains(pattern) {
+        if !matches(&entry.path) {
             continue;
         }
         if !seen.insert(entry.path.clone()) {
@@ -174,6 +200,15 @@ fn parse_maps_line(line: &str) -> Option<ModuleEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn libc_is_matched_by_file_name() {
+        assert!(is_libc_path("/usr/lib/x86_64-linux-gnu/libc.so.6"));
+        assert!(is_libc_path("/lib/libc-2.31.so"));
+        assert!(!is_libc_path("/usr/lib/libcap.so.2"));
+        assert!(!is_libc_path("/usr/lib/libcrypto.so.3"));
+        assert!(!is_libc_path("/usr/lib/libc++.so.1"));
+    }
 
     #[test]
     fn parse_maps_line_extracts_libc() {

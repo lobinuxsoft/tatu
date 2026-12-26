@@ -1,9 +1,9 @@
 use std::fs::{self, File};
-use std::io::{self, BufWriter};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tatu_net::{Cancel, NetError, explain};
 
 /// Adopted rather than reinvented (#206): [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)
 /// is the maintained, actively-used-by-Lutris/Heroic tool for running Proton
@@ -44,23 +44,23 @@ const RUNTIME_SUBDIR: &str = "runtime/linux";
 /// this only ever runs the actual fetch once per Tatu install (cached under
 /// the OS cache dir) and is a no-op copy after the first "Easy" game on a
 /// given cartridge.
-pub async fn bundle_linux_runtime(mount_point: PathBuf) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || bundle_linux_runtime_sync(&mount_point))
+pub async fn bundle_linux_runtime(mount_point: PathBuf, cancel: Cancel) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || bundle_linux_runtime_sync(&mount_point, &cancel))
         .await
         .map_err(|e| format!("Task error: {e}"))?
 }
 
-fn bundle_linux_runtime_sync(mount_point: &Path) -> Result<(), String> {
+fn bundle_linux_runtime_sync(mount_point: &Path, cancel: &Cancel) -> Result<(), String> {
     let dest = mount_point.join(RUNTIME_SUBDIR);
     if is_current(&dest) {
         return Ok(());
     }
 
-    let cache = ensure_cached()?;
+    let cache = ensure_cached(cancel)?;
     fs::create_dir_all(&dest).map_err(|e| format!("Cannot create {}: {e}", dest.display()))?;
     for name in ["umu-run", proton_filename(), RUNTIME_ARCHIVE] {
-        fs::copy(cache.join(name), dest.join(name))
-            .map_err(|e| format!("Cannot copy {name} onto cartridge: {e}"))?;
+        copy_file(&cache.join(name), &dest.join(name), cancel)
+            .map_err(|e| explain(&format!("Cannot copy {name} onto cartridge"), e))?;
     }
 
     let manifest = RuntimeManifest {
@@ -72,6 +72,35 @@ fn bundle_linux_runtime_sync(mount_point: &Path) -> Result<(), String> {
         serde_json::to_string(&manifest).map_err(|e| e.to_string())?,
     )
     .map_err(|e| format!("Cannot write runtime manifest: {e}"))
+}
+
+/// `fs::copy` that `cancel` can stop: hundreds of MB onto a slow USB stick
+/// take minutes. A partial copy is removed.
+fn copy_file(from: &Path, to: &Path, cancel: &Cancel) -> Result<(), NetError> {
+    let io_err = |e: io::Error| NetError::Failed(e.to_string());
+    let mut source = File::open(from).map_err(io_err)?;
+    let result = (|| -> Result<(), NetError> {
+        let mut target = File::create(to).map_err(io_err)?;
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            cancel.check()?;
+            let n = source.read(&mut buf).map_err(io_err)?;
+            if n == 0 {
+                break;
+            }
+            target
+                .write_all(buf.get(..n).unwrap_or_default())
+                .map_err(io_err)?;
+        }
+        let permissions = source.metadata().map_err(io_err)?.permissions();
+        // exFAT and the like have none to set.
+        let _ = target.set_permissions(permissions);
+        Ok(())
+    })();
+    if result.is_err() {
+        fs::remove_file(to).ok();
+    }
+    result
 }
 
 #[derive(Deserialize, Serialize)]
@@ -109,43 +138,27 @@ fn proton_filename() -> &'static str {
 /// already there — this is the ONLY place that ever hits the network for
 /// these files. Every cartridge's `bundle_linux_runtime_sync` call after the
 /// first just copies from here.
-fn ensure_cached() -> Result<PathBuf, String> {
+fn ensure_cached(cancel: &Cancel) -> Result<PathBuf, String> {
     let cache = dirs::cache_dir()
         .ok_or("Cannot resolve the OS cache directory")?
         .join("tatu")
         .join(RUNTIME_SUBDIR);
     fs::create_dir_all(&cache).map_err(|e| format!("Cannot create {}: {e}", cache.display()))?;
 
-    // Ipv4Only, not the default Any: confirmed live (2026-09-06) that
-    // ureq's own address-fallback loop (unversioned/transport/tcp.rs) only
-    // retries the next resolved address on ConnectionRefused/Timeout — any
-    // other error (HostUnreachable, ConnectionReset, ...) aborts immediately
-    // without trying the rest. A network with a broken/asymmetric IPv6 route
-    // to one of these hosts (repo.steampowered.com resolves dual-stack) then
-    // fails outright even though the IPv4 address right behind it would
-    // have worked. Every host this module downloads from has a real IPv4
-    // address; nothing here needs IPv6 specifically.
-    let agent = ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(30)))
-            .ip_family(ureq::config::IpFamily::Ipv4Only)
-            .build(),
-    );
-
     if !cache.join("umu-run").is_file() {
-        download_umu_run(&agent, &cache)?;
+        download_umu_run(&cache, cancel)?;
     }
     if !cache.join(proton_filename()).is_file() {
         download_and_verify_sha512(
-            &agent,
             PROTON_URL,
             PROTON_SHA512_URL,
             &cache,
             proton_filename(),
+            cancel,
         )?;
     }
-    if !cache.join(RUNTIME_ARCHIVE).is_file() && !reuse_installed_runtime(&cache) {
-        download_runtime(&agent, &cache)?;
+    if !cache.join(RUNTIME_ARCHIVE).is_file() && !reuse_installed_runtime(&cache, cancel) {
+        download_runtime(&cache, cancel)?;
     }
 
     Ok(cache)
@@ -158,11 +171,11 @@ fn ensure_cached() -> Result<PathBuf, String> {
 /// back to the download: no installed copy, Steam still updating it, or the
 /// packing itself failed (the partial archive is removed first).
 #[cfg(target_os = "linux")]
-fn reuse_installed_runtime(cache: &Path) -> bool {
+fn reuse_installed_runtime(cache: &Path, cancel: &Cancel) -> bool {
     let Some(installed) = find_installed_runtime(&crate::steam::library_paths()) else {
         return false;
     };
-    match pack_runtime_dir(&installed, &cache.join(RUNTIME_ARCHIVE)) {
+    match pack_runtime_dir(&installed, &cache.join(RUNTIME_ARCHIVE), cancel) {
         Ok(()) => {
             eprintln!(
                 "[runtime] reused the Steam Linux Runtime installed at {}",
@@ -180,7 +193,7 @@ fn reuse_installed_runtime(cache: &Path) -> bool {
 /// Steam only installs the Steam Linux Runtime on Linux, so on any other OS
 /// there's never an installed copy to reuse.
 #[cfg(not(target_os = "linux"))]
-fn reuse_installed_runtime(_cache: &Path) -> bool {
+fn reuse_installed_runtime(_cache: &Path, _cancel: &Cancel) -> bool {
     false
 }
 
@@ -224,9 +237,9 @@ fn find_installed_runtime(libraries: &[PathBuf]) -> Option<PathBuf> {
 ///   `download_to_file` does, so a failed pack never leaves a truncated
 ///   archive in the cache that `ensure_cached` would then trust.
 #[cfg(target_os = "linux")]
-fn pack_runtime_dir(src: &Path, dest: &Path) -> Result<(), String> {
+fn pack_runtime_dir(src: &Path, dest: &Path, cancel: &Cancel) -> Result<(), String> {
     let tmp = dest.with_extension("part");
-    let result = write_runtime_archive(src, &tmp)
+    let result = write_runtime_archive(src, &tmp, cancel)
         .and_then(|()| fs::rename(&tmp, dest).map_err(|e| e.to_string()));
     if result.is_err() {
         fs::remove_file(&tmp).ok();
@@ -234,8 +247,28 @@ fn pack_runtime_dir(src: &Path, dest: &Path) -> Result<(), String> {
     result
 }
 
+/// A file whose writes fail once cancelled: what stops the packing below,
+/// which only ever looks at its output.
 #[cfg(target_os = "linux")]
-fn write_runtime_archive(src: &Path, out: &Path) -> Result<(), String> {
+struct Cancellable<'a> {
+    file: io::BufWriter<File>,
+    cancel: &'a Cancel,
+}
+
+#[cfg(target_os = "linux")]
+impl Write for Cancellable<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.cancel.check().map_err(io::Error::other)?;
+        self.file.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn write_runtime_archive(src: &Path, out: &Path, cancel: &Cancel) -> Result<(), String> {
     use liblzma::stream::{Check, MtStreamBuilder};
     use liblzma::write::XzEncoder;
 
@@ -254,7 +287,11 @@ fn write_runtime_archive(src: &Path, out: &Path) -> Result<(), String> {
         .encoder()
         .map_err(|e| format!("Cannot start the xz encoder: {e}"))?;
     let file = File::create(out).map_err(|e| format!("Cannot create {}: {e}", out.display()))?;
-    let mut archive = tar::Builder::new(XzEncoder::new_stream(BufWriter::new(file), stream));
+    let out = Cancellable {
+        file: io::BufWriter::new(file),
+        cancel,
+    };
+    let mut archive = tar::Builder::new(XzEncoder::new_stream(out, stream));
     archive.follow_symlinks(false);
 
     let pack_err = |e: io::Error| format!("Cannot pack the installed runtime: {e}");
@@ -287,43 +324,44 @@ fn write_runtime_archive(src: &Path, out: &Path) -> Result<(), String> {
         .map_err(pack_err)?
         .finish()
         .map_err(pack_err)?;
-    io::Write::flush(&mut writer).map_err(pack_err)
+    writer.flush().map_err(pack_err)
 }
 
 /// The umu-run zipapp tarball has no companion checksum file published —
 /// same trust level this codebase already extends to other GitHub-hosted
 /// vendored assets (Kenney icons, Google Fonts) fetched over HTTPS.
-fn download_umu_run(agent: &ureq::Agent, cache: &Path) -> Result<(), String> {
+fn download_umu_run(cache: &Path, cancel: &Cancel) -> Result<(), String> {
     let tmp = cache.join("umu-launcher.tar");
-    download_to_file(agent, UMU_RUN_URL, &tmp)?;
-    extract_tar_member(&tmp, "umu/umu-run", &cache.join("umu-run"))?;
+    download_to_file(UMU_RUN_URL, &tmp, cancel, |_| Ok(()))?;
+    // Extracted under a temporary name: `umu-run` existing is what makes
+    // later runs skip this step, so it must only appear once complete.
+    let part = cache.join("umu-run.part");
+    let result = extract_tar_member(&tmp, "umu/umu-run", &part)
+        .and_then(|()| make_executable(&part))
+        .and_then(|()| {
+            fs::rename(&part, cache.join("umu-run"))
+                .map_err(|e| format!("Cannot finalize umu-run: {e}"))
+        });
     fs::remove_file(&tmp).ok();
-    make_executable(&cache.join("umu-run"))
+    if result.is_err() {
+        fs::remove_file(&part).ok();
+    }
+    result
 }
 
 /// Resolves the current sniper/steamrt4 build the same way umu-run itself
 /// does (`umu/umu_runtime.py::_install_umu`) — a `latest-public-beta.txt`
 /// version pointer, then the archive + its `SHA256SUMS` entry, both served
 /// straight from Valve's own repo.
-fn download_runtime(agent: &ureq::Agent, cache: &Path) -> Result<(), String> {
+fn download_runtime(cache: &Path, cancel: &Cancel) -> Result<(), String> {
     let base = format!("https://repo.steampowered.com/{RUNTIME_VARIANT}/images");
-    let version = agent
-        .get(format!("{base}/latest-public-beta.txt"))
-        .call()
-        .map_err(|e| format!("Runtime version lookup failed: {e}"))?
-        .into_body()
-        .read_to_string()
-        .map_err(|e| format!("Runtime version read failed: {e}"))?
+    let version = fetch_text(&format!("{base}/latest-public-beta.txt"), cancel)
+        .map_err(|e| explain("Runtime version lookup failed", e))?
         .trim()
         .to_string();
 
-    let sums = agent
-        .get(format!("{base}/{version}/SHA256SUMS"))
-        .call()
-        .map_err(|e| format!("Runtime checksum request failed: {e}"))?
-        .into_body()
-        .read_to_string()
-        .map_err(|e| format!("Runtime checksum read failed: {e}"))?;
+    let sums = fetch_text(&format!("{base}/{version}/SHA256SUMS"), cancel)
+        .map_err(|e| explain("Runtime checksum request failed", e))?;
     let expected = sums
         .lines()
         .find_map(|line| line.strip_suffix(&format!(" *{RUNTIME_ARCHIVE}")))
@@ -331,24 +369,28 @@ fn download_runtime(agent: &ureq::Agent, cache: &Path) -> Result<(), String> {
         .to_string();
 
     let dest = cache.join(RUNTIME_ARCHIVE);
-    download_to_file(agent, &format!("{base}/{version}/{RUNTIME_ARCHIVE}"), &dest)?;
-    verify_sha256(&dest, &expected)
+    download_to_file(
+        &format!("{base}/{version}/{RUNTIME_ARCHIVE}"),
+        &dest,
+        cancel,
+        |part| verify_sha256(part, &expected),
+    )
+}
+
+/// A version pointer or a checksum list.
+fn fetch_text(url: &str, cancel: &Cancel) -> Result<String, NetError> {
+    let bytes = tatu_net::fetch(cancel, 1 << 20, tatu_net::get(tatu_net::ipv4_agent(), url))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn download_and_verify_sha512(
-    agent: &ureq::Agent,
     url: &str,
     sha512_url: &str,
     cache: &Path,
     filename: &str,
+    cancel: &Cancel,
 ) -> Result<(), String> {
-    let sums = agent
-        .get(sha512_url)
-        .call()
-        .map_err(|e| format!("Checksum request failed: {e}"))?
-        .into_body()
-        .read_to_string()
-        .map_err(|e| format!("Checksum read failed: {e}"))?;
+    let sums = fetch_text(sha512_url, cancel).map_err(|e| explain("Checksum request failed", e))?;
     let expected = sums
         .split_whitespace()
         .next()
@@ -356,30 +398,67 @@ fn download_and_verify_sha512(
         .to_string();
 
     let dest = cache.join(filename);
-    download_to_file(agent, url, &dest)?;
-    verify_sha512(&dest, &expected)
+    download_to_file(url, &dest, cancel, |part| verify_sha512(part, &expected))
 }
 
-fn download_to_file(agent: &ureq::Agent, url: &str, dest: &Path) -> Result<(), String> {
+/// Downloads `url` to `dest` through a `.part` file. `verify` checks the
+/// `.part` before it is renamed: the cache trusts any file that exists under
+/// its final name, so a corrupt or truncated download must never get there
+/// (it used to, and was then skipped and copied onto every cartridge).
+fn download_to_file(
+    url: &str,
+    dest: &Path,
+    cancel: &Cancel,
+    verify: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let tmp = dest.with_extension("part");
-    let mut reader = agent
-        .get(url)
-        .call()
-        .map_err(|e| format!("Download failed for {url}: {e}"))?
-        .into_body()
-        .into_reader();
-    let mut writer = BufWriter::new(
-        File::create(&tmp).map_err(|e| format!("Cannot create {}: {e}", tmp.display()))?,
-    );
-    io::copy(&mut reader, &mut writer).map_err(|e| format!("Download write failed: {e}"))?;
-    drop(writer);
-    fs::rename(&tmp, dest).map_err(|e| format!("Cannot finalize {}: {e}", dest.display()))
+    let result = (|| -> Result<(), String> {
+        let mut file =
+            File::create(&tmp).map_err(|e| format!("Cannot create {}: {e}", tmp.display()))?;
+        let write_err = |e: io::Error| format!("Download write failed: {e}");
+        tatu_net::stream(
+            cancel,
+            tatu_net::get(tatu_net::ipv4_agent(), url),
+            |chunk| {
+                file.write_all(chunk)
+                    .map_err(|e| NetError::Failed(write_err(e)))
+            },
+        )
+        .map_err(|e| explain(&format!("Download failed for {url}"), e))?;
+        file.sync_all().map_err(write_err)?;
+        drop(file);
+        verify(&tmp)?;
+        fs::rename(&tmp, dest).map_err(|e| format!("Cannot finalize {}: {e}", dest.display()))
+    })();
+    if result.is_err() {
+        fs::remove_file(&tmp).ok();
+    }
+    result
+}
+
+/// Hashes a file in pieces: Proton alone is ~500 MB, too much to read whole.
+fn hash_file<D: sha2::Digest>(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let mut hasher = D::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(buf.get(..n).unwrap_or_default());
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 fn verify_sha256(path: &Path, expected: &str) -> Result<(), String> {
-    use sha2::{Digest, Sha256};
-    let bytes = fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-    let actual = format!("{:x}", Sha256::digest(&bytes));
+    let actual = hash_file::<sha2::Sha256>(path)?;
     (actual == expected).then_some(()).ok_or_else(|| {
         format!(
             "Checksum mismatch for {}: expected {expected}, got {actual}",
@@ -389,9 +468,7 @@ fn verify_sha256(path: &Path, expected: &str) -> Result<(), String> {
 }
 
 fn verify_sha512(path: &Path, expected: &str) -> Result<(), String> {
-    use sha2::{Digest, Sha512};
-    let bytes = fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-    let actual = format!("{:x}", Sha512::digest(&bytes));
+    let actual = hash_file::<sha2::Sha512>(path)?;
     (actual == expected).then_some(()).ok_or_else(|| {
         format!(
             "Checksum mismatch for {}: expected {expected}, got {actual}",
@@ -454,6 +531,19 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn a_cancelled_copy_leaves_no_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("a"), dir.path().join("b"));
+        fs::write(&from, b"proton").unwrap();
+        let cancel = Cancel::new();
+        copy_file(&from, &to, &cancel).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"proton");
+        cancel.cancel();
+        assert_eq!(copy_file(&from, &to, &cancel), Err(NetError::Cancelled));
+        assert!(!to.exists());
     }
 
     #[test]
@@ -550,7 +640,7 @@ mod installed_runtime_tests {
         let cache = tempfile::tempdir().unwrap();
         let dest = cache.path().join(RUNTIME_ARCHIVE);
 
-        pack_runtime_dir(&dir, &dest).unwrap();
+        pack_runtime_dir(&dir, &dest, &Cancel::new()).unwrap();
         assert!(!dest.with_extension("part").exists());
 
         let file = File::open(&dest).unwrap();
@@ -596,7 +686,16 @@ mod installed_runtime_tests {
         let dest = cache.path().join(RUNTIME_ARCHIVE);
         let missing = cache.path().join("no-such-runtime");
 
-        assert!(pack_runtime_dir(&missing, &dest).is_err());
+        assert!(pack_runtime_dir(&missing, &dest, &Cancel::new()).is_err());
+        assert!(!dest.exists());
+        assert!(!dest.with_extension("part").exists());
+
+        // Nor does a cancelled one.
+        let lib = tempfile::tempdir().unwrap();
+        let dir = fake_library(lib.path(), "4");
+        let cancel = Cancel::new();
+        cancel.cancel();
+        assert!(pack_runtime_dir(&dir, &dest, &cancel).is_err());
         assert!(!dest.exists());
         assert!(!dest.with_extension("part").exists());
     }
@@ -613,7 +712,7 @@ mod manual_network_tests {
     #[ignore]
     fn manual_full_bundle() {
         let cartridge = tempfile::tempdir().unwrap();
-        bundle_linux_runtime_sync(cartridge.path()).unwrap();
+        bundle_linux_runtime_sync(cartridge.path(), &Cancel::new()).unwrap();
 
         let dest = cartridge.path().join(RUNTIME_SUBDIR);
         assert!(dest.join("umu-run").is_file());
@@ -622,6 +721,6 @@ mod manual_network_tests {
         assert!(dest.join("manifest.json").is_file());
 
         // Idempotent: a second call must not re-download or re-copy.
-        bundle_linux_runtime_sync(cartridge.path()).unwrap();
+        bundle_linux_runtime_sync(cartridge.path(), &Cancel::new()).unwrap();
     }
 }

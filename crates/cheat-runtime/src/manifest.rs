@@ -203,6 +203,8 @@ pub enum ManifestError {
     },
     #[error("could not resolve config dir (XDG_CONFIG_HOME / HOME unset?)")]
     NoConfigDir,
+    #[error("invalid game id: {0:?}")]
+    InvalidAppId(String),
 }
 
 impl ManifestFeature {
@@ -245,7 +247,29 @@ impl<'a> Iterator for RecursiveFeatureIter<'a> {
     }
 }
 
+/// A game id becomes one folder name under the config or cache dir. It comes
+/// from the webview, so refuse anything that could leave that folder (`/`,
+/// `\\`, `..`) or name it oddly. Steam, GOG and Epic ids all pass.
+pub fn is_safe_app_id(app_id: &str) -> bool {
+    !app_id.is_empty()
+        && app_id.len() <= 128
+        && app_id != "."
+        && app_id != ".."
+        && app_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn check_app_id(app_id: &str) -> Result<(), ManifestError> {
+    if is_safe_app_id(app_id) {
+        Ok(())
+    } else {
+        Err(ManifestError::InvalidAppId(app_id.to_string()))
+    }
+}
+
 pub fn manifests_dir_for(app_id: &str) -> Result<PathBuf, ManifestError> {
+    check_app_id(app_id)?;
     Ok(dirs::config_dir()
         .ok_or(ManifestError::NoConfigDir)?
         .join(MANIFEST_SUBDIR)
@@ -256,6 +280,7 @@ pub fn manifests_dir_for(app_id: &str) -> Result<PathBuf, ManifestError> {
 /// this lived in `ct_import::disk`; the loader now consumes the `.ct` files
 /// directly so the dir helper moves next to its primary caller.
 pub fn ct_tables_dir_for(app_id: &str) -> Result<PathBuf, ManifestError> {
+    check_app_id(app_id)?;
     Ok(dirs::config_dir()
         .ok_or(ManifestError::NoConfigDir)?
         .join(CT_SUBDIR)

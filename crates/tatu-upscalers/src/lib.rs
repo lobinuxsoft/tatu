@@ -71,8 +71,9 @@ pub enum UpscalerError {
     NotApplied(String),
     #[error("El registro del parche está dañado: {0}")]
     Manifest(String),
-    #[error("Descarga cancelada")]
-    Cancelled,
+    /// Cancelled, or a server gone silent: the notices the whole app shares.
+    #[error(transparent)]
+    Net(tatu_net::NetError),
     #[error(
         "El OptiScaler descargado cambió desde la descarga ({0} no coincide; ¿lo tocó un antivirus?). \
          Lo borré: volvé a prepararlo"
@@ -80,6 +81,15 @@ pub enum UpscalerError {
     Tampered(String),
     #[error("{0}")]
     Invalid(String),
+}
+
+impl From<tatu_net::NetError> for UpscalerError {
+    fn from(e: tatu_net::NetError) -> Self {
+        match e {
+            tatu_net::NetError::Cancelled | tatu_net::NetError::Silent => Self::Net(e),
+            other => Self::Download(other.to_string()),
+        }
+    }
 }
 
 pub(crate) fn io_err(path: &std::path::Path, source: std::io::Error) -> UpscalerError {

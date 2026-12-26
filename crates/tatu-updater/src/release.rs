@@ -1,6 +1,5 @@
-use std::time::Duration;
-
 use serde::Deserialize;
+use tatu_net::{Agent, Cancel};
 
 use crate::{Result, UpdateError, Version};
 
@@ -129,33 +128,20 @@ pub fn parse_release(json: &str) -> Result<Release> {
     })
 }
 
-/// An agent fit for both the API call and a ~170 MB download: bounded
-/// connect and first-byte waits, but no global timeout that would cut a slow
-/// download short.
-pub fn agent(user_agent: &str) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .user_agent(user_agent)
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_recv_response(Some(Duration::from_secs(30)))
-        .build()
-        .new_agent()
-}
-
 /// Asks GitHub for the latest published release (drafts and pre-releases are
 /// never "latest"). Unauthenticated: one call per app start is far below the
 /// API's 60-per-hour anonymous limit.
-pub fn fetch_latest(agent: &ureq::Agent) -> Result<Release> {
-    let body = agent
-        .get(format!(
-            "https://api.github.com/repos/{REPO}/releases/latest"
-        ))
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| UpdateError::Network(e.to_string()))?
-        .into_body()
-        .read_to_string()
-        .map_err(|e| UpdateError::Network(e.to_string()))?;
-    parse_release(&body)
+pub fn fetch_latest(agent: &Agent, cancel: &Cancel) -> Result<Release> {
+    let agent = agent.clone();
+    let body = tatu_net::fetch(cancel, 10 << 20, move || {
+        agent
+            .get(format!(
+                "https://api.github.com/repos/{REPO}/releases/latest"
+            ))
+            .header("Accept", "application/vnd.github+json")
+            .call()
+    })?;
+    parse_release(&String::from_utf8_lossy(&body))
 }
 
 #[cfg(test)]
@@ -229,17 +215,12 @@ mod tests {
     #[test]
     #[ignore = "needs network"]
     fn real_latest_release_is_installable() {
-        let agent = agent("tatu-updater-test");
-        let r = fetch_latest(&agent).unwrap();
+        let agent = tatu_net::session("tatu-updater-test");
+        let cancel = Cancel::new();
+        let r = fetch_latest(&agent, &cancel).unwrap();
         let sums_url = &r.asset(CHECKSUMS_ASSET).unwrap().url;
-        let sums = agent
-            .get(sums_url)
-            .call()
-            .unwrap()
-            .into_body()
-            .read_to_string()
-            .unwrap();
-        let sums = crate::parse_checksums(&sums);
+        let sums = tatu_net::fetch(&cancel, 1 << 20, tatu_net::get(&agent, sums_url)).unwrap();
+        let sums = crate::parse_checksums(&String::from_utf8_lossy(&sums));
         for name in [
             "Tatu.AppImage",
             "tatu-tracker-linux-amd64.tar.gz",

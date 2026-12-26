@@ -15,6 +15,7 @@
 //! GOG's auth server, same category as a public OAuth client id.
 
 use serde::{Deserialize, Serialize};
+use tatu_net::{agent, explain};
 
 const CLIENT_ID: &str = "46899977096215655";
 const CLIENT_SECRET: &str = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9";
@@ -156,15 +157,16 @@ fn fetch_owned_ids(access_token: &str) -> Result<Vec<u64>, String> {
     loop {
         let url =
             format!("https://embed.gog.com/account/getFilteredProducts?mediaType=1&page={page}");
-        let mut response = ureq::get(&url)
+        let mut response = agent()
+            .get(&url)
             .header("User-Agent", USER_AGENT)
             .header("Authorization", &format!("Bearer {access_token}"))
             .call()
-            .map_err(|e| format!("GOG library request failed: {e}"))?;
+            .map_err(|e| explain("GOG library request failed", e))?;
         let body: serde_json::Value = response
             .body_mut()
             .read_json()
-            .map_err(|e| format!("GOG library response parse failed: {e}"))?;
+            .map_err(|e| explain("GOG library response parse failed", e))?;
 
         let products = body
             .get("products")
@@ -210,7 +212,8 @@ fn fetch_owned_ids(access_token: &str) -> Result<Vec<u64>, String> {
 fn get_json_retrying(url: &str) -> Option<serde_json::Value> {
     const ATTEMPTS: u32 = 3;
     for attempt in 1..=ATTEMPTS {
-        let body = ureq::get(url)
+        let body = agent()
+            .get(url)
             .header("User-Agent", USER_AGENT)
             .call()
             .ok()
@@ -322,7 +325,7 @@ pub fn fetch_extra_details(id: u64) -> GogExtraDetails {
 fn fetch_description_and_screenshots(id: u64) -> GogExtraDetails {
     let mut out = GogExtraDetails::default();
     let url = format!("https://api.gog.com/products/{id}?expand=description,screenshots");
-    let Ok(mut response) = ureq::get(&url).header("User-Agent", USER_AGENT).call() else {
+    let Ok(mut response) = agent().get(&url).header("User-Agent", USER_AGENT).call() else {
         return out;
     };
     let Ok(body) = response.body_mut().read_json::<serde_json::Value>() else {

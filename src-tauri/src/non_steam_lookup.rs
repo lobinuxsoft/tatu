@@ -12,9 +12,8 @@
 //! PCGamingWiki is not used: it answers every request with a Cloudflare
 //! challenge (#345).
 
-use std::time::Duration;
-
 use serde::Serialize;
+use tatu_net::{NetError, agent};
 
 use crate::gog_account::{normalize_title, strip_html_tags};
 use crate::hltb::{self, HltbResult};
@@ -38,39 +37,27 @@ pub struct NonSteamLookup {
     pub notes: Vec<String>,
 }
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_global(Some(Duration::from_secs(20)))
-            .build(),
-    )
-}
-
-fn fetch_json(agent: &ureq::Agent, url: &str) -> Result<serde_json::Value, String> {
-    agent
+fn fetch_json(url: &str) -> Result<serde_json::Value, String> {
+    agent()
         .get(url)
         .header("User-Agent", USER_AGENT)
         .call()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| NetError::from(e).to_string())?
         .body_mut()
         .read_json::<serde_json::Value>()
-        .map_err(|e| e.to_string())
+        .map_err(|e| NetError::from(e).to_string())
 }
 
 /// Runs both lookups. Blocking: call it from `spawn_blocking`.
 pub fn lookup(name: &str, steam_app_id: Option<u64>) -> NonSteamLookup {
-    let agent = agent();
     let mut out = NonSteamLookup::default();
 
     let app_id = match steam_app_id {
         Some(id) => Some(id),
-        None => match fetch_json(
-            &agent,
-            &format!(
-                "https://store.steampowered.com/api/storesearch/?term={}&cc=us&l=english",
-                urlencoding::encode(name)
-            ),
-        ) {
+        None => match fetch_json(&format!(
+            "https://store.steampowered.com/api/storesearch/?term={}&cc=us&l=english",
+            urlencoding::encode(name)
+        )) {
             Ok(search) => {
                 let found = exact_store_match(&search, name);
                 if found.is_none() {
@@ -87,10 +74,9 @@ pub fn lookup(name: &str, steam_app_id: Option<u64>) -> NonSteamLookup {
     };
 
     if let Some(app_id) = app_id {
-        match fetch_json(
-            &agent,
-            &format!("https://store.steampowered.com/api/appdetails?appids={app_id}&l=english"),
-        ) {
+        match fetch_json(&format!(
+            "https://store.steampowered.com/api/appdetails?appids={app_id}&l=english"
+        )) {
             Ok(details) => match parse_app_details(&details, app_id) {
                 Some(found) => {
                     out.steam_app_id = Some(app_id);

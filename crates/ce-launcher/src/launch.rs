@@ -35,6 +35,8 @@ pub enum LaunchError {
     CeNotInstalled(String),
     #[error("table name is not a single .CT file name: {0:?}")]
     InvalidTableName(String),
+    #[error("invalid game id: {0:?}")]
+    InvalidAppId(String),
     #[error("table not found: {0}")]
     TableNotFound(PathBuf),
     #[error("inject failed: {0}")]
@@ -45,7 +47,26 @@ pub enum LaunchError {
     Io(#[from] io::Error),
 }
 
+/// A game id becomes one folder name under the config or cache dir. It comes
+/// from the webview, so refuse anything that could leave that folder (`/`,
+/// `\\`, `..`) or name it oddly. Steam, GOG and Epic ids all pass.
+fn check_app_id(app_id: &str) -> Result<(), LaunchError> {
+    let ok = !app_id.is_empty()
+        && app_id.len() <= 128
+        && app_id != "."
+        && app_id != ".."
+        && app_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    if ok {
+        Ok(())
+    } else {
+        Err(LaunchError::InvalidAppId(app_id.to_string()))
+    }
+}
+
 pub fn tables_dir_for(app_id: &str) -> Result<PathBuf, LaunchError> {
+    check_app_id(app_id)?;
     Ok(dirs::config_dir()
         .ok_or(LaunchError::NoConfigDir)?
         .join(CONFIG_SUBDIR)
@@ -53,6 +74,7 @@ pub fn tables_dir_for(app_id: &str) -> Result<PathBuf, LaunchError> {
 }
 
 pub fn launched_cache_for(app_id: &str) -> Result<PathBuf, LaunchError> {
+    check_app_id(app_id)?;
     Ok(dirs::cache_dir()
         .ok_or(LaunchError::NoCacheDir)?
         .join(CACHE_SUBDIR)

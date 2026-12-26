@@ -21,6 +21,7 @@ pub mod gog_cmd;
 pub mod misc_cmd;
 pub mod non_steam_cmd;
 pub mod pc_cmd;
+pub mod report_cmd;
 pub mod state_cmd;
 pub mod sync_cmd;
 pub mod update_cmd;

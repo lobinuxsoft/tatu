@@ -10,6 +10,7 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+use tatu_net::{Cancel, NetError};
 
 use crate::AndroidError;
 
@@ -43,20 +44,15 @@ const DOWNLOAD_LIMIT: u64 = 64 << 20;
 
 /// Downloads platform-tools, verifies it, and extracts adb into `dir`
 /// (overwriting an earlier download). Returns the adb binary's path.
-pub fn download(dir: &Path) -> Result<PathBuf, AndroidError> {
+pub fn download(dir: &Path, cancel: &Cancel) -> Result<PathBuf, AndroidError> {
     let (os, sha256) = ARCHIVE;
     let url =
         format!("https://dl.google.com/android/repository/platform-tools_r{VERSION}-{os}.zip");
-    let bytes = ureq::get(&url)
-        .call()
-        .and_then(|mut response| {
-            response
-                .body_mut()
-                .with_config()
-                .limit(DOWNLOAD_LIMIT)
-                .read_to_vec()
-        })
-        .map_err(|e| AndroidError::Download(format!("{url}: {e}")))?;
+    let open = tatu_net::get(tatu_net::agent(), &url);
+    let bytes = tatu_net::fetch(cancel, DOWNLOAD_LIMIT, open).map_err(|e| match e {
+        NetError::Cancelled | NetError::Silent => AndroidError::Net(e),
+        other => AndroidError::Download(format!("{url}: {other}")),
+    })?;
     if format!("{:x}", Sha256::digest(&bytes)) != sha256 {
         return Err(AndroidError::Download(format!(
             "{url} no coincide con la versión esperada (SHA-256)"

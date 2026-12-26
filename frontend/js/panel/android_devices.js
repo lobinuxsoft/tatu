@@ -1,4 +1,5 @@
 import { invoke } from "../tauri.js";
+import { cancelScope } from "../downloads.js";
 import { esc } from "../utils.js";
 import { loadingPlaceholder } from "./detail_template.js";
 
@@ -119,15 +120,23 @@ function showAdbSetup(el, error, retry) {
     `<div class="cartridge-warn">${esc(error)}</div>` +
     `<div class="cartridge-guide">Tatu puede descargarlo por vos: se baja directo de Google (Android SDK Platform-Tools) ` +
     `y al descargarlo aceptás <a href="${PLATFORM_TOOLS_TERMS}">sus términos</a>.</div>` +
-    `<div class="cartridge-actions"><button class="cartridge-btn" data-dev="download">⬇ Descargar adb</button></div>` +
+    `<div class="cartridge-actions"><button class="cartridge-btn" data-dev="download">⬇ Descargar adb</button>` +
+    `<button class="cartridge-btn-secondary" data-dev="downloadCancel" hidden>Cancelar</button></div>` +
     `<div class="modal-hint">O indicá la ruta al tuyo (vacía = buscarlo automáticamente):</div>` +
     `<div class="art-search-row"><input type="text" data-dev="adb" placeholder="ej. C:\\platform-tools\\adb.exe o /usr/bin/adb">` +
     `<button class="cartridge-btn-secondary" data-dev="adbSave">Guardar y reintentar</button></div>`;
   $('[data-dev="download"]').onclick = async e => {
     e.target.disabled = true;
     e.target.textContent = "Descargando...";
+    const download = cancelScope();
+    const cancel = $('[data-dev="downloadCancel"]');
+    cancel.hidden = false;
+    cancel.onclick = () => {
+      cancel.disabled = true;
+      download.cancel();
+    };
     try {
-      await invoke("android_download_adb");
+      await download.run("android_download_adb");
       retry();
     } catch (err) {
       showAdbSetup(el, String(err), retry);

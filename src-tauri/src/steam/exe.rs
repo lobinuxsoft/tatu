@@ -31,6 +31,10 @@ pub fn detect_game_exe(app_id: &str) -> Result<String, String> {
 }
 
 fn override_path(app_id: &str) -> Option<PathBuf> {
+    // The id comes from the webview and becomes a folder name.
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return None;
+    }
     Some(
         dirs::config_dir()?
             .join(TABLES_SUBDIR)

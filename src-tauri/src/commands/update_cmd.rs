@@ -6,12 +6,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
+use tatu_net::Cancel;
 use tatu_updater::{InstallKind, Release, Version};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::busy::LongTasks;
 use crate::commands::android_perf_cmd::PerfRecorder;
-use crate::commands::pc_cmd::{Downloads, PcBusy};
+use crate::commands::pc_cmd::PcBusy;
+use crate::downloads::Downloads;
 
 /// Set while an install runs, so a double click can't start a second one.
 #[derive(Default)]
@@ -95,8 +97,8 @@ pub async fn update_check(app: AppHandle) -> Result<UpdateInfo, String> {
     let current = current_version(&app)?;
     let ua = user_agent(&app);
     blocking(move || {
-        let release =
-            tatu_updater::fetch_latest(&tatu_updater::agent(&ua)).map_err(|e| e.to_string())?;
+        let release = tatu_updater::fetch_latest(&tatu_net::session(&ua), &Cancel::new())
+            .map_err(|e| e.to_string())?;
         Ok(info(
             current,
             &release,
@@ -117,15 +119,22 @@ fn work_in_progress(app: &AppHandle) -> Option<&'static str> {
         Some("hay una copia o descarga en curso (cartucho, GOG, Epic o Android)")
     } else if app.state::<PerfRecorder>().is_recording() {
         Some("se está grabando una sesión de rendimiento")
-    } else if !app.state::<PcBusy>().is_idle() || !app.state::<Arc<Downloads>>().is_idle() {
+    } else if !app.state::<PcBusy>().is_idle() {
         Some("hay una instalación en curso en la pestaña PC")
+    } else if !app.state::<Arc<Downloads>>().is_idle() {
+        Some("hay una descarga en curso")
     } else {
         None
     }
 }
 
 #[tauri::command]
-pub async fn update_install(app: AppHandle, busy: State<'_, UpdateBusy>) -> Result<(), String> {
+pub async fn update_install(
+    app: AppHandle,
+    busy: State<'_, UpdateBusy>,
+    downloads: State<'_, Arc<Downloads>>,
+    cancel_token: String,
+) -> Result<(), String> {
     if let Some(what) = work_in_progress(&app) {
         return Err(format!(
             "Ahora no: {what}. Actualizá cuando termine, Tatu se reinicia al instalar"
@@ -134,36 +143,54 @@ pub async fn update_install(app: AppHandle, busy: State<'_, UpdateBusy>) -> Resu
     if busy.0.swap(true, Ordering::SeqCst) {
         return Err("Ya se está actualizando".into());
     }
-    let current = current_version(&app);
+    let start = current_version(&app).and_then(|v| Ok((v, downloads.claim(&cancel_token)?)));
     let ua = user_agent(&app);
     let worker = app.clone();
-    let result = match current {
+    let result = match start {
         Err(e) => Err(e),
-        Ok(current) => {
+        Ok((current, download)) => {
             blocking(move || {
                 let kind = InstallKind::current();
-                let agent = tatu_updater::agent(&ua);
-                let release = tatu_updater::fetch_latest(&agent).map_err(|e| e.to_string())?;
+                let agent = tatu_net::session(&ua);
+                let cancel = &download.cancel;
+                let release =
+                    tatu_updater::fetch_latest(&agent, cancel).map_err(|e| e.to_string())?;
                 if !release.is_newer_than(current) {
                     return Err(format!("Ya tenés la última versión (v{current})"));
                 }
                 let mut last_pct = u64::MAX;
+                let mut progress = |done: u64, total: u64| {
+                    let pct = done * 100 / total.max(1);
+                    if pct != last_pct {
+                        last_pct = pct;
+                        let _ = worker.emit(
+                            "update-progress",
+                            Progress {
+                                phase: "download",
+                                done,
+                                total,
+                            },
+                        );
+                    }
+                };
                 let downloaded =
-                    tatu_updater::download_verified(&agent, &release, &kind, &mut |done, total| {
-                        let pct = done * 100 / total.max(1);
-                        if pct != last_pct {
-                            last_pct = pct;
-                            let _ = worker.emit(
-                                "update-progress",
-                                Progress {
-                                    phase: "download",
-                                    done,
-                                    total,
-                                },
-                            );
-                        }
-                    })
-                    .map_err(|e| e.to_string())?;
+                    tatu_updater::download_verified(&agent, &release, &kind, cancel, &mut progress)
+                        .map_err(|e| e.to_string())?;
+                // Cancelled with the last byte: still before anything is
+                // replaced. From here on there is nothing left to cancel, and
+                // this download must not count as work in progress.
+                if let Err(e) = cancel.check() {
+                    let _ = std::fs::remove_file(&downloaded);
+                    return Err(e.into());
+                }
+                drop(download);
+                // The download can take minutes: something may have started
+                // since the check above. Restarting now would cut it short.
+                if let Some(what) = work_in_progress(&worker) {
+                    return Err(format!(
+                        "Ahora no: {what}. Actualizá cuando termine, Tatu se reinicia al instalar"
+                    ));
+                }
                 let _ = worker.emit(
                     "update-progress",
                     Progress {

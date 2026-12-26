@@ -9,9 +9,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 
 use serde::Serialize;
+use tatu_net::Cancel;
 
 use crate::detect::join_rel;
 use crate::package::{self, Pinned};
@@ -290,7 +290,7 @@ pub fn ensure(
     cache: &Path,
     name: &str,
     mut progress: impl FnMut(u64, u64),
-    cancel: &AtomicBool,
+    cancel: &Cancel,
 ) -> Result<PathBuf, UpscalerError> {
     let f = file(name).ok_or_else(|| {
         UpscalerError::Invalid(format!("{name} no es un DLL oficial que Tatu conozca"))
@@ -401,7 +401,8 @@ mod tests {
     #[test]
     fn a_download_cancelled_before_it_starts_never_connects() {
         let tmp = tempfile::tempdir().unwrap();
-        let cancelled = AtomicBool::new(true);
+        let cancelled = Cancel::new();
+        cancelled.cancel();
         let started = std::time::Instant::now();
         let stopped = ensure(
             tmp.path(),
@@ -409,7 +410,10 @@ mod tests {
             |_, _| panic!("no download"),
             &cancelled,
         );
-        assert!(matches!(stopped, Err(UpscalerError::Cancelled)));
+        assert!(matches!(
+            stopped,
+            Err(UpscalerError::Net(tatu_net::NetError::Cancelled))
+        ));
         assert!(
             started.elapsed() < std::time::Duration::from_secs(2),
             "no network was touched"

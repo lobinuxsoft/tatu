@@ -48,7 +48,7 @@ Tatu performs operations that overlap with security-sensitive surfaces:
 - **Steam compatibility tool**: `tatu-launcher` runs under the user's Steam session. It defers to a real Proton specified in `launcher.toml` — never silently substitutes an unverified Proton.
 - **`.CT` import**: `.CT` files are XML and may contain Lua snippets. Tatu's parser does not execute Lua; auto-assembler payloads are parsed to the runtime's typed IR and executed only on user toggle.
 - **Anti-cheat aware**: games with EAC / BattlEye / Vanguard / VAC are detected and refused — Tatu does not attempt bypasses.
-- **Network use**: Tatu talks to the stores and services a feature needs (Steam, Epic, GOG, SteamGridDB, HowLongToBeat, PCGamingWiki, Android platform-tools from Google) and checks GitHub Releases for its own updates, which are verified against a signing key before they install. It opens no listening ports on the network (the Mono collector's socket is loopback only), has no remote-control hooks and uploads no telemetry.
+- **Network use**: Tatu talks to the stores and services a feature needs (Steam, Epic, GOG, SteamGridDB, HowLongToBeat, PCGamingWiki, Android platform-tools from Google) and checks GitHub Releases for its own updates, which are verified against a signing key before they install. It opens no listening ports on the network (the Mono collector's socket is loopback only), has no remote-control hooks and uploads no telemetry. "Reportar un problema" only opens a pre-filled GitHub form in the browser, after hiding stored keys, tokens, account names, Steam IDs and home paths (`src-tauri/src/issue_report.rs`).
 
 ### Hardening Against Bad Input
 

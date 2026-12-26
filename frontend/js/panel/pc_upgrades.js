@@ -1,4 +1,5 @@
 import { invoke, listen } from "../tauri.js";
+import { cancelDownload } from "../downloads.js";
 import { esc, formatBytes, downloadToken } from "../utils.js";
 import { fsr4Note } from "./pc_optiscaler.js";
 
@@ -210,7 +211,7 @@ function showUpdate(ctx) {
   box.querySelector('[data-pc="dlss-cancel"]').onclick = e => {
     e.target.disabled = true;
     ctx.update.cancelling = true;
-    invoke("pc_cancel_download", { token }).catch(() => {});
+    cancelDownload(token);
   };
 }
 

@@ -1,0 +1,11 @@
+/* "Reportar un problema" (js/modals/report.js). */
+.report-link { background: none; border: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.report-link:hover { color: var(--fg); }
+.report-modal { width: min(620px, 92vw); max-height: 90vh; }
+.report-modal label { display: block; margin: 0.7rem 0 0.3rem; font-size: 0.8rem; color: var(--fg-dim); }
+.report-modal textarea { display: block; width: 100%; box-sizing: border-box; font-family: inherit; line-height: 1.4; resize: vertical; }
+.report-modal textarea.report-data { font-family: monospace; font-size: 0.78rem; }
+.report-modal textarea + .modal-hint, .report-modal div + .modal-hint { margin: 0.6rem 0 0; }
+.report-msg { margin-top: 0.7rem; font-size: 0.8rem; color: var(--fg-dim); }
+.report-msg.is-error { color: var(--danger); }
+.report-msg:empty { display: none; }

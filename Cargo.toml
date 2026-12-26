@@ -7,6 +7,7 @@ members = [
     "crates/cheat-mono-collector",
     "crates/tatu-engine",
     "crates/tatu-mem",
+    "crates/tatu-net",
     "crates/tatu-android",
     "crates/tatu-upscalers",
     "crates/tatu-updater",

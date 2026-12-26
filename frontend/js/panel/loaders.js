@@ -1,6 +1,6 @@
 import { invoke } from "../tauri.js";
 import { state, TL, TC } from "../state.js";
-import { esc, fmtDate, mcColor } from "../utils.js";
+import { esc, fmtDate, mcColor, plainText } from "../utils.js";
 import { doneLoading, startLoading } from "../loading.js";
 import { renderSteam } from "../render/steam.js";
 import { renderEgs } from "../render/egs.js";
@@ -46,7 +46,7 @@ export async function loadGameDetails(gameId) {
     if (!infoEl) return;
 
     let html = "";
-    if (g.short_description) html += `<div class="detail-desc">${g.short_description}</div>`;
+    if (g.short_description) html += `<div class="detail-desc">${esc(plainText(g.short_description))}</div>`;
 
     html += tagsRow("Generos", g.genres);
     if (g.developers && g.developers.length) {
@@ -154,6 +154,7 @@ export async function loadCards(gameId) {
     const cards = data.cards || [];
     if (cards.length === 0) {
       panel.innerHTML = `<div class="ach-empty">No hay cromos disponibles para este juego.</div>`;
+      doneLoading("cromos");
       return;
     }
 
@@ -172,7 +173,7 @@ export async function loadCards(gameId) {
       html += `<div class="badges-section"><div class="cards-section-title">Insignias (${earnedCount}/${normalBadges.length})</div><div class="badges-grid">`;
       for (const b of normalBadges) {
         const cls = b.owned ? "" : " not-earned";
-        const img = b.image_url ? `<img class="badge-img" src="${b.image_url}" loading="lazy">` : `<div class="badge-placeholder">${b.level}</div>`;
+        const img = b.image_url ? `<img class="badge-img" src="${esc(b.image_url)}" loading="lazy">` : `<div class="badge-placeholder">${b.level}</div>`;
         html += `<div class="badge-item${cls}">${img}<div class="badge-name">${esc(b.name)}</div><div class="badge-level">Nivel ${b.level}</div><div class="badge-xp">${b.xp} XP</div></div>`;
       }
       html += `</div>`;
@@ -180,7 +181,7 @@ export async function loadCards(gameId) {
         html += `<div class="cards-section-title foil" style="margin-top:0.8rem">Foil</div><div class="badges-grid">`;
         for (const b of foilBadges) {
           const cls = "foil" + (b.owned ? "" : " not-earned");
-          const img = b.image_url ? `<img class="badge-img" src="${b.image_url}" loading="lazy">` : `<div class="badge-placeholder">F</div>`;
+          const img = b.image_url ? `<img class="badge-img" src="${esc(b.image_url)}" loading="lazy">` : `<div class="badge-placeholder">F</div>`;
           html += `<div class="badge-item ${cls}">${img}<div class="badge-name">${esc(b.name)}</div><div class="badge-xp">${b.xp} XP</div></div>`;
         }
         html += `</div>`;
@@ -194,7 +195,7 @@ export async function loadCards(gameId) {
     for (const c of cards) {
       const cls = c.owned ? "" : " unowned";
       const qty = c.quantity > 1 ? `<span class="card-qty">x${c.quantity}</span>` : "";
-      html += `<div class="card-item${cls}"><img class="card-img" src="${c.image_url}" loading="lazy"><div class="card-name">${esc(c.name)}${qty}</div></div>`;
+      html += `<div class="card-item${cls}"><img class="card-img" src="${esc(c.image_url)}" loading="lazy"><div class="card-name">${esc(c.name)}${qty}</div></div>`;
     }
     html += `</div>`;
 
@@ -227,10 +228,11 @@ export async function loadDrm(gameId) {
     const preservation = renderPreservabilityBlock(info, gameName);
     el.innerHTML = infoRowInner("DRM", `${badge}${explanation}${preservation}`, "div", "drm-detail-value");
   } catch (_) {
-    const el = document.getElementById("dpDrm");
-    if (el) {
-      el.querySelector(".detail-info-value").textContent = "Error";
-      el.querySelector(".detail-info-value").style.color = "#f85149";
+    if (state.panelGameId !== gameId) return;
+    const value = document.querySelector("#dpDrm .detail-info-value");
+    if (value) {
+      value.textContent = "Error";
+      value.style.color = "#f85149";
     }
   }
 }
@@ -245,7 +247,8 @@ export async function loadEgsDrm(gameId, title) {
       state.egsDrmCache[gameId] = info;
       refreshEgsLibraryViews();
     }
-    if (state.panelGameId !== gameId) return;
+    // egs_detail.js names its view `egs:<id>`.
+    if (state.panelGameId !== `egs:${gameId}`) return;
     const el = document.getElementById("dpEgsDrm");
     if (!el) return;
     const badge = renderDrmBadge(info);
@@ -256,10 +259,11 @@ export async function loadEgsDrm(gameId, title) {
     // The backend already turns "PCGamingWiki couldn't be asked" into a
     // normal answer that says why; this only catches something unexpected,
     // which still isn't the game's fault, so it reads as missing data.
-    const el = document.getElementById("dpEgsDrm");
-    if (el) {
-      el.querySelector(".detail-info-value").textContent = "Sin datos";
-      el.querySelector(".detail-info-value").style.color = "#484f58";
+    if (state.panelGameId !== `egs:${gameId}`) return;
+    const value = document.querySelector("#dpEgsDrm .detail-info-value");
+    if (value) {
+      value.textContent = "Sin datos";
+      value.style.color = "#484f58";
     }
   }
 }
@@ -271,8 +275,11 @@ export async function loadHltb(gameName, gameId) {
     const el = document.getElementById("dpHltb");
     if (!el) return;
     if (!r) {
-      el.querySelector(".detail-info-value").textContent = "No encontrado";
-      el.querySelector(".detail-info-value").style.color = "#484f58";
+      const value = el.querySelector(".detail-info-value");
+      if (value) {
+        value.textContent = "No encontrado";
+        value.style.color = "#484f58";
+      }
       return;
     }
     state.hltbCache[gameId] = r;
@@ -284,7 +291,11 @@ export async function loadHltb(gameName, gameId) {
     el.innerHTML = infoRowInner("Duracion (HLTB)", html);
     refreshLibraryViews();
   } catch (_) {
-    const el = document.getElementById("dpHltb");
-    if (el) { el.querySelector(".detail-info-value").textContent = "Error"; el.querySelector(".detail-info-value").style.color = "#f85149"; }
+    if (state.panelGameId !== gameId) return;
+    const value = document.querySelector("#dpHltb .detail-info-value");
+    if (value) {
+      value.textContent = "Error";
+      value.style.color = "#f85149";
+    }
   }
 }

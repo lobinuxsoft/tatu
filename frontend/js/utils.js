@@ -5,7 +5,7 @@ export function downloadToken() {
 }
 
 export function esc(s) {
-  return s
+  return String(s ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -40,3 +40,11 @@ export const gLetter = n => {
   const f = n.charAt(0).toUpperCase();
   return /[A-Z]/.test(f) ? f : "#";
 };
+
+// Store text from outside (Steam's short_description) may carry markup and
+// entities. Keep only its text, then escape it: DOMParser builds an inert
+// document, so nothing in it runs or loads.
+export function plainText(html) {
+  if (!html) return "";
+  return new DOMParser().parseFromString(String(html), "text/html").body.textContent || "";
+}

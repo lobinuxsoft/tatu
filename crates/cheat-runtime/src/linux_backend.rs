@@ -94,6 +94,11 @@ impl Backend for LinuxBackend {
     }
 
     fn attach(&mut self) -> bool {
+        // A caller that had to look at the stopped process first (see
+        // `PersistedHook::restore`) hands over the attach it already holds.
+        if self.inner.is_attached() {
+            return true;
+        }
         let pid = self.inner.pid();
         if pid == Pid::this() {
             return false;

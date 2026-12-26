@@ -1,6 +1,7 @@
 import { invoke, listen } from "../tauri.js";
 import { state } from "../state.js";
-import { esc, formatBytes } from "../utils.js";
+import { cancelDownload } from "../downloads.js";
+import { downloadToken, esc, formatBytes } from "../utils.js";
 
 // Same shape as gog_cartridge.js (#243): Tatu itself does the download
 // (manifest+chunk protocol, #344), so this modal skips Steam's own
@@ -119,7 +120,8 @@ async function startDownload(gameId, gameName, mountPoint) {
     `<div class="ach-progress-text" id="egsDlText">Preparando...</div></div>` +
     `<div class="gog-dl-path" id="egsDlPath"></div>` +
     `<div class="cartridge-actions"><button class="cartridge-btn-secondary" id="egsDlCancel">Cancelar</button></div>`;
-  document.getElementById("egsDlCancel").onclick = () => invoke("egs_cancel_download");
+  const cancelToken = downloadToken();
+  document.getElementById("egsDlCancel").onclick = () => cancelDownload(cancelToken);
 
   stopListening();
   downloadActive = true;
@@ -172,7 +174,7 @@ async function startDownload(gameId, gameName, mountPoint) {
   );
 
   try {
-    await invoke("egs_download_game", { appId: gameId, mountPoint });
+    await invoke("egs_download_game", { appId: gameId, mountPoint, cancelToken });
   } catch (e) {
     downloadActive = false;
     stopListening();
