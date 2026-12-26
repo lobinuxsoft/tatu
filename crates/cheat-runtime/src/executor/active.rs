@@ -1,10 +1,9 @@
 //! A successfully enabled cheat plus its rollback path on `Drop`.
 //!
 //! `ActiveCheat` owns the [`tatu_engine::EnableOutcome`] returned by
-//! an enable cycle (or by `from_persisted` during crash recovery)
-//! plus the originating `Pid`. Calling [`Self::disable`] builds a
-//! fresh [`LinuxBackend`] for the same PID and replays the undo log
-//! through [`tatu_engine::rollback`].
+//! an enable cycle plus the originating `Pid`. Calling
+//! [`Self::disable`] builds a fresh [`LinuxBackend`] for the same PID
+//! and replays the undo log through [`tatu_engine::rollback`].
 
 use std::collections::HashMap;
 
@@ -14,19 +13,27 @@ use tatu_engine::EnableOutcome;
 use crate::executor::ExecError;
 use crate::linux_backend::LinuxBackend;
 use crate::persisted_hook::{PersistedAlloc, PersistedHook, PersistedWrite};
+use crate::process::ProcessIdentity;
 
 #[derive(Debug)]
 #[must_use = "ActiveCheat owns the undo log; call .disable() or it will roll back on drop"]
 pub struct ActiveCheat {
     pub(super) pid: Pid,
+    /// Read before the script ran, for [`Self::to_persisted`].
+    pub(super) process: Option<ProcessIdentity>,
     pub(super) outcome: EnableOutcome,
     pub(super) disabled: bool,
 }
 
 impl ActiveCheat {
-    pub fn from_outcome(pid: Pid, outcome: EnableOutcome) -> Self {
+    pub fn from_outcome(
+        pid: Pid,
+        process: Option<ProcessIdentity>,
+        outcome: EnableOutcome,
+    ) -> Self {
         Self {
             pid,
+            process,
             outcome,
             disabled: false,
         }
@@ -59,6 +66,7 @@ impl ActiveCheat {
             feature_uuid,
             pid: self.pid.as_raw(),
             exe,
+            process: self.process.clone(),
             started_at,
             writes: self
                 .outcome
@@ -79,31 +87,6 @@ impl ActiveCheat {
                     size: *size,
                 })
                 .collect(),
-        }
-    }
-
-    /// Reconstruct an `ActiveCheat` from a crash-recovery record.
-    /// The symbol table is intentionally empty — recovery doesn't
-    /// need it, and replays only need the undo + alloc pairs.
-    pub fn from_persisted(record: &PersistedHook) -> Self {
-        let undo = record
-            .writes
-            .iter()
-            .map(|w| (w.addr, w.original.clone()))
-            .collect();
-        let allocs = record
-            .allocs
-            .iter()
-            .map(|a| (a.symbol.clone(), (a.addr, a.size)))
-            .collect();
-        Self {
-            pid: record.pid_typed(),
-            outcome: EnableOutcome {
-                undo,
-                allocs,
-                symbols: HashMap::new(),
-            },
-            disabled: false,
         }
     }
 

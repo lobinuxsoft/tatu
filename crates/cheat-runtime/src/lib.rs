@@ -106,10 +106,11 @@ pub use nix::unistd::Pid;
 pub use parser::{ParseError as ScriptParseError, Script, Statement, parse as parse_script};
 pub use persisted_hook::{
     LoadAllReport as PersistedLoadAllReport, PersistError, PersistedAlloc, PersistedHook,
-    PersistedWrite, load_all as load_all_persisted_hooks, persist_dir,
+    PersistedWrite, RestoreError, RestoreOutcome, load_all as load_all_persisted_hooks,
+    persist_dir,
 };
 pub use prereqs::{PrereqStatus, detect_reframework};
-pub use process::{find_pid_by_exe, find_pids_by_exe};
+pub use process::{ProcessIdentity, find_pid_by_exe, find_pids_by_exe};
 pub use ptrace_helpers::{
     PtraceError, PtraceResult, attach_and_wait, install_sigchld_handler, safe_ptrace,
     wait_for_debug_event,

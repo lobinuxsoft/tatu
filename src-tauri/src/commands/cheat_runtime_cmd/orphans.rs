@@ -5,16 +5,16 @@
 
 use std::collections::HashMap;
 
-use cheat_runtime::{ActiveCheat, PersistedHook, load_all_persisted_hooks, load_manifests_for};
+use cheat_runtime::{PersistedHook, RestoreOutcome, load_all_persisted_hooks, load_manifests_for};
 use serde::Serialize;
 use tauri::State;
 
 use super::ActiveCheats;
 
-/// A persisted hook whose recorded PID is still alive — the user can
-/// either restore the original bytes or dismiss the record (e.g. they
-/// already re-launched the game and the bytes are gone anyway). Records
-/// whose PID is dead are deleted silently and don't appear here.
+/// A persisted hook whose game is still running, the very same process —
+/// the user can either restore the original bytes or dismiss the record.
+/// Records whose game is gone, or that can't tell (saved before the process
+/// identity was), are deleted silently and don't appear here.
 #[derive(Debug, Serialize)]
 pub struct OrphanHook {
     pub app_id: String,
@@ -29,7 +29,7 @@ pub struct OrphanHook {
     pub allocs: usize,
 }
 
-/// Scan the persist directory; delete records for dead PIDs; return the
+/// Scan the persist directory; delete records whose game is gone; return the
 /// rest tagged with their feature name. Called by the frontend at app
 /// startup to surface a "restore orphan hooks" banner.
 ///
@@ -57,12 +57,13 @@ pub fn cheat_runtime_orphans_list(
             // — not an orphan, suppress.
             continue;
         }
-        if !record.pid_alive() {
-            // Game already exited — kernel reclaimed memory, nothing to
-            // restore. Drop the file silently.
+        if !record.game_still_running() {
+            // Game already exited (its PID may belong to another process by
+            // now) — kernel reclaimed memory, nothing to restore. Drop the
+            // file silently.
             if let Err(e) = record.delete() {
                 eprintln!(
-                    "[orphans] couldn't delete record for dead pid {}: {e}",
+                    "[orphans] couldn't delete record for gone pid {}: {e}",
                     record.pid
                 );
             }
@@ -92,8 +93,9 @@ pub fn cheat_runtime_orphans_list(
 
 /// Restore an orphan hook: load the record, run the rollback via the
 /// same atomic POKEDATA path a live disable would have used, delete the
-/// on-disk file. Idempotent — calling twice is a no-op for the second
-/// call (the file is gone).
+/// on-disk file. `restore` checks again that the PID is still the same game,
+/// which may have exited since the list. On error the record is kept so the
+/// user can retry or dismiss it.
 #[tauri::command]
 pub fn cheat_runtime_orphans_restore(app_id: String, feature_uuid: String) -> Result<(), String> {
     let report = load_all_persisted_hooks().map_err(|e| e.to_string())?;
@@ -104,22 +106,21 @@ pub fn cheat_runtime_orphans_restore(app_id: String, feature_uuid: String) -> Re
         .ok_or_else(|| {
             format!("no persisted hook record for app {app_id} feature {feature_uuid}")
         })?;
-    if !record.pid_alive() {
-        // Game exited between list and restore — nothing to do, just
-        // clean up.
-        record.delete().map_err(|e| e.to_string())?;
-        return Ok(());
-    }
     eprintln!(
         "[orphans] restoring {} writes for pid {} ({})",
         record.writes.len(),
         record.pid,
         record.exe
     );
-    let cheat = ActiveCheat::from_persisted(&record);
-    cheat
-        .disable()
+    let outcome = record
+        .restore()
         .map_err(|e| format!("rollback failed: {e}"))?;
+    if outcome == RestoreOutcome::GameGone {
+        eprintln!(
+            "[orphans] pid {} is no longer that game, nothing written",
+            record.pid
+        );
+    }
     record.delete().map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -134,6 +135,7 @@ pub fn cheat_runtime_orphans_dismiss(app_id: String, feature_uuid: String) -> Re
         feature_uuid,
         pid: 0,
         exe: String::new(),
+        process: None,
         started_at: None,
         writes: Vec::new(),
         allocs: Vec::new(),

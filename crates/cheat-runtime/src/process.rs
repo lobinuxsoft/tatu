@@ -9,6 +9,7 @@
 use std::fs;
 
 use nix::unistd::Pid;
+use serde::{Deserialize, Serialize};
 
 /// Return every PID whose `comm` or `cmdline` final segment matches
 /// `exe_name` (case-insensitive comparison on the basename). For Wine/Proton
@@ -101,9 +102,82 @@ fn take_first_n(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+/// Which process a PID belonged to at a given moment. A PID alone is not
+/// enough: the kernel hands it out again once the process exits, and starts
+/// counting from scratch on every boot.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProcessIdentity {
+    /// `/proc/sys/kernel/random/boot_id`: a new one on every boot.
+    /// `start_ticks` counts from boot, so it means nothing without it.
+    pub boot_id: String,
+    /// Field 22 of `/proc/<pid>/stat`, in clock ticks since boot.
+    pub start_ticks: u64,
+    /// File name `/proc/<pid>/exe` points at (the Wine loader for a Proton
+    /// game). The start time survives an `execve`, the memory doesn't.
+    pub exe: String,
+}
+
+impl ProcessIdentity {
+    /// Identity of the process that has `pid` right now. `None` when there
+    /// is no such process, it is a zombie, or `/proc` can't be read.
+    pub fn of(pid: Pid) -> Option<Self> {
+        let boot_id = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+        // Bytes, not a string: `comm` is cut at 15 bytes and can end in the
+        // middle of a UTF-8 character.
+        let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
+        let exe = fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+        let exe = exe.file_name()?.to_string_lossy();
+        Some(Self {
+            boot_id: boot_id.trim().to_owned(),
+            start_ticks: start_ticks_from_stat(&stat)?,
+            // Updating Proton while the game runs replaces the file.
+            exe: exe.strip_suffix(" (deleted)").unwrap_or(&exe).to_owned(),
+        })
+    }
+}
+
+/// `starttime` out of `/proc/<pid>/stat`. `comm` (field 2) is wrapped in
+/// parentheses and may itself hold spaces and parentheses, so the count
+/// starts after the last `)`.
+fn start_ticks_from_stat(stat: &[u8]) -> Option<u64> {
+    let comm_end = stat.iter().rposition(|&b| b == b')')?;
+    let rest = std::str::from_utf8(stat.get(comm_end + 1..)?).ok()?;
+    // `rest` starts at field 3; starttime is field 22.
+    rest.split_ascii_whitespace().nth(19)?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn start_ticks_skip_a_comm_with_spaces_and_parentheses() {
+        let tail = b") S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 987654 20 21";
+        for comm in [&b"Game.exe"[..], b"a) S 9 (b", b"cort\xc3"] {
+            let stat = [&b"4242 ("[..], comm, tail].concat();
+            assert_eq!(start_ticks_from_stat(&stat), Some(987654), "{comm:?}");
+        }
+        assert_eq!(start_ticks_from_stat(b"4242 (Game.exe) S 1 2"), None);
+        assert_eq!(start_ticks_from_stat(b""), None);
+    }
+
+    #[test]
+    fn identity_is_stable_for_a_process_and_differs_between_processes() {
+        let me = ProcessIdentity::of(Pid::this()).expect("own identity");
+        assert_eq!(ProcessIdentity::of(Pid::this()), Some(me.clone()));
+        assert!(!me.boot_id.is_empty());
+
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn sleep");
+        let pid = Pid::from_raw(child.id() as i32);
+        let other = ProcessIdentity::of(pid);
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_ne!(other.expect("child identity"), me);
+        assert_eq!(ProcessIdentity::of(pid), None, "gone once reaped");
+    }
 
     #[test]
     fn basename_handles_unix_and_windows_separators() {

@@ -221,6 +221,7 @@ pub fn cheat_runtime_disable(
         feature_uuid: feature_uuid.clone(),
         pid: 0,
         exe: String::new(),
+        process: None,
         started_at: None,
         writes: Vec::new(),
         allocs: Vec::new(),
