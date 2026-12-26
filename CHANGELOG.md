@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.24.0](https://github.com/lobinuxsoft/tatu/compare/v0.23.0...v0.24.0) (2026-12-26)
+
+
+### Features
+
+* **net:** one network module with the 60 s rule and Cancel on every download ([5f421b6](https://github.com/lobinuxsoft/tatu/commit/5f421b6730c4db9c817f7a45168d26d85dbf2ec0))
+* **net:** one network module with the 60 s silence rule and a cancel signal ([ab225a1](https://github.com/lobinuxsoft/tatu/commit/ab225a1bfe6e89a96b85cd2ffb8c021596b0a027))
+* **tracker:** report a problem through a pre-filled GitHub issue ([2da7301](https://github.com/lobinuxsoft/tatu/commit/2da7301b5de5790bb39545ed93ec41232c0e656b))
+* **tracker:** report a problem through a pre-filled GitHub issue ([3cffe74](https://github.com/lobinuxsoft/tatu/commit/3cffe74c8f393482b00c005f2af65ddcaddcca78))
+
+
+### Bug Fixes
+
+* **app:** stop slow commands from freezing every window ([8ac9b0c](https://github.com/lobinuxsoft/tatu/commit/8ac9b0c8a1d7550963b3cf769404d78ed4eed487))
+* **app:** stop slow commands from freezing every window ([8a7c496](https://github.com/lobinuxsoft/tatu/commit/8a7c4962d01fe8c435d4e2ca3b2532b83a13b935))
+* **cartridge:** runtime downloads time out only on 60 s of silence ([5dd8f37](https://github.com/lobinuxsoft/tatu/commit/5dd8f3722c82de06090ad2605f6d0ca230cb6d79))
+* **cartridge:** safer downloads and marker writes ([48a7c03](https://github.com/lobinuxsoft/tatu/commit/48a7c038e9e0323fba54f4826fcc43848696dcb0))
+* **cartridge:** safer downloads and marker writes ([3d14518](https://github.com/lobinuxsoft/tatu/commit/3d14518ffd1097492157904290d242651386004a))
+* **cheat-runtime:** don't leave the game stopped or call the wrong libc ([c4e56e3](https://github.com/lobinuxsoft/tatu/commit/c4e56e3406093eb5ed213ba2af0451e5906eb29e))
+* **cheat-runtime:** don't leave the game stopped or call the wrong libc ([b92af35](https://github.com/lobinuxsoft/tatu/commit/b92af357c209fd09bcfc1e170e8056aedc5109ce))
+* **cheat-runtime:** restore an orphan hook only into the same game process ([4c5ac74](https://github.com/lobinuxsoft/tatu/commit/4c5ac749ab390f7e5fa4ee039c44446b9e8d46b0))
+* **cheat-runtime:** restore an orphan hook only into the same game process ([e65db6c](https://github.com/lobinuxsoft/tatu/commit/e65db6c2fe31719e7537918991c255bafdd1700c))
+* **frontend:** drop stale detail answers and batch list refreshes ([c17b556](https://github.com/lobinuxsoft/tatu/commit/c17b556f6e827c83852a6489c919344387730ddc))
+* **frontend:** drop stale detail answers and batch list refreshes ([6b50e82](https://github.com/lobinuxsoft/tatu/commit/6b50e82c759eed0477baf630308b4a0077552255))
+* **http:** same silence-only timeout for every network call ([ea9da2e](https://github.com/lobinuxsoft/tatu/commit/ea9da2ee8e04278bf5565ddc304b5ece2d00ef08))
+* **http:** time out only on 60 s of silence ([9c1bf98](https://github.com/lobinuxsoft/tatu/commit/9c1bf989f9611790ead79522d847cf2e447307ae))
+* **security:** close webview-to-filesystem paths found in the audit ([f9666d0](https://github.com/lobinuxsoft/tatu/commit/f9666d0a9730724ed17c451483f2b0535c6bf8f8))
+* **security:** close webview-to-filesystem paths found in the audit ([7c4a18d](https://github.com/lobinuxsoft/tatu/commit/7c4a18dc44c911eb6c017217f6c23549c782f49c))
+* **updater:** build the tests against tatu-net ([0cc19bc](https://github.com/lobinuxsoft/tatu/commit/0cc19bce7132982c89ded78fab7011ddbe43a822))
+
+
+### Refactoring
+
+* **frontend:** keep renderSoon next to its only caller ([5facec5](https://github.com/lobinuxsoft/tatu/commit/5facec58da96cd998bca4e5bead57b8fbdeba80a))
+
+
+### Tests
+
+* **prereqs:** pass the cancel signal ([e09dd85](https://github.com/lobinuxsoft/tatu/commit/e09dd852de6304072f2472a1c1fdfc482ef3bf1b))
+
 ## [0.23.0](https://github.com/lobinuxsoft/tatu/compare/v0.22.0...v0.23.0) (2026-12-23)
 
 
