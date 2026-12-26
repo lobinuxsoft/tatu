@@ -2,6 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use tatu_net::{agent, explain};
 
 const BASE_URL: &str = "https://howlongtobeat.com";
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0";
@@ -41,14 +42,14 @@ fn now_secs() -> u64 {
 
 /// Discover the current search endpoint by parsing HLTB's JS bundles.
 fn discover_endpoint() -> Result<String, String> {
-    let html = crate::http::agent()
+    let html = agent()
         .get(BASE_URL)
         .header("User-Agent", USER_AGENT)
         .call()
-        .map_err(|e| format!("HLTB homepage fetch failed: {e}"))?
+        .map_err(|e| explain("HLTB homepage fetch failed", e))?
         .body_mut()
         .read_to_string()
-        .map_err(|e| format!("HLTB read error: {e}"))?;
+        .map_err(|e| explain("HLTB read error", e))?;
 
     let script_re = Regex::new(r#"src="(/_next/static/chunks/[^"]+\.js)""#)
         .map_err(|e| format!("HLTB script pattern: {e}"))?;
@@ -60,11 +61,7 @@ fn discover_endpoint() -> Result<String, String> {
     for cap in script_re.captures_iter(&html) {
         let script_path = &cap[1];
         let url = format!("{}{}", BASE_URL, script_path);
-        let Ok(resp) = crate::http::agent()
-            .get(&url)
-            .header("User-Agent", USER_AGENT)
-            .call()
-        else {
+        let Ok(resp) = agent().get(&url).header("User-Agent", USER_AGENT).call() else {
             continue;
         };
         let Ok(js) = resp.into_body().read_to_string() else {
@@ -86,15 +83,15 @@ fn fetch_auth_fresh(endpoint: &str) -> Result<AuthInfo, String> {
         .as_millis();
 
     let init_url = format!("{}{}/init?t={}", BASE_URL, endpoint, ts);
-    let json: serde_json::Value = crate::http::agent()
+    let json: serde_json::Value = agent()
         .get(&init_url)
         .header("User-Agent", USER_AGENT)
         .header("Referer", BASE_URL)
         .call()
-        .map_err(|e| format!("HLTB init failed: {e}"))?
+        .map_err(|e| explain("HLTB init failed", e))?
         .body_mut()
         .read_json()
-        .map_err(|e| format!("HLTB init parse error: {e}"))?;
+        .map_err(|e| explain("HLTB init parse error", e))?;
 
     let token = json
         .get("token")
@@ -192,7 +189,7 @@ pub fn search(game_name: &str) -> Result<Vec<HltbResult>, String> {
         fields.insert(key.clone(), serde_json::Value::String(value.clone()));
     }
 
-    let resp: serde_json::Value = crate::http::agent()
+    let resp: serde_json::Value = agent()
         .post(&search_url)
         .header("Content-Type", "application/json")
         .header("User-Agent", USER_AGENT)
@@ -202,10 +199,10 @@ pub fn search(game_name: &str) -> Result<Vec<HltbResult>, String> {
         .header("x-hp-key", &key)
         .header("x-hp-val", &value)
         .send_json(&payload)
-        .map_err(|e| format!("HLTB search failed: {e}"))?
+        .map_err(|e| explain("HLTB search failed", e))?
         .body_mut()
         .read_json()
-        .map_err(|e| format!("HLTB search parse error: {e}"))?;
+        .map_err(|e| explain("HLTB search parse error", e))?;
 
     let data = resp
         .get("data")

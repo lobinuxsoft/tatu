@@ -37,6 +37,9 @@ pub enum AndroidError {
     AdbPathInvalid(String),
     #[error("No pude descargar adb: {0}")]
     Download(String),
+    /// Cancelled, or a server gone silent: the notices the whole app shares.
+    #[error(transparent)]
+    Net(tatu_net::NetError),
     #[error("Conexión Wi-Fi: {0}")]
     Wireless(String),
     #[error("No pude ejecutar adb: {0}")]

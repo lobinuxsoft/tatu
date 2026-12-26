@@ -1,0 +1,15 @@
+[package]
+name = "tatu-net"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The one way Tatu talks to the network: the HTTP client with its 60 s silence rule, the cancel signal every download takes, and the notices both end in. No other crate depends on ureq."
+
+[dependencies]
+serde = "1"
+thiserror = "2"
+# "cookies": a PCGamingWiki login lives in the session's cookie jar.
+ureq = { version = "3", features = ["json", "cookies"] }
+
+[lints]
+workspace = true

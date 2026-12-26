@@ -4,13 +4,11 @@
 //! same reasoning as adb: the user fetches it from the source.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
+use tatu_net::Cancel;
 
 use crate::{UpscalerError, io_err};
 
@@ -144,7 +142,7 @@ pub(crate) const NOT_INSTALLED: &[&str] = &[
 pub fn ensure(
     cache: &Path,
     mut progress: impl FnMut(u64, u64),
-    cancel: &AtomicBool,
+    cancel: &Cancel,
 ) -> Result<PathBuf, UpscalerError> {
     if let Some(files) = cached(cache) {
         return Ok(files);
@@ -237,13 +235,11 @@ pub(crate) fn download(
     pin: &Pinned,
     to: &Path,
     progress: &mut impl FnMut(u64, u64),
-    cancel: &AtomicBool,
+    cancel: &Cancel,
 ) -> Result<(), UpscalerError> {
     // Cancelled before it even starts (the tab's button is live from the
-    // first moment): nothing is opened.
-    if cancel.load(Ordering::Relaxed) {
-        return Err(UpscalerError::Cancelled);
-    }
+    // first moment): not even the file is created.
+    cancel.check()?;
     let result = download_into(pin, to, progress, cancel);
     if result.is_err() {
         let _ = fs::remove_file(to);
@@ -255,110 +251,27 @@ fn download_into(
     pin: &Pinned,
     to: &Path,
     progress: &mut impl FnMut(u64, u64),
-    cancel: &AtomicBool,
+    cancel: &Cancel,
 ) -> Result<(), UpscalerError> {
-    // No total limit: 78 MB takes a while on a slow link. Only silence
-    // ends it: 60 s without a connection, an answer or data, starting over
-    // with every read ([`receive`] watches the same from its side).
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .timeout_connect(Some(STALL))
-            .timeout_per_read(Some(STALL))
-            .build(),
-    );
-    let url = pin.url.to_string();
-    let (done, sha) = receive(
-        move || {
-            let response = agent.get(&url).call().map_err(|e| e.to_string())?;
-            Ok(Box::new(response.into_body().into_reader()) as Box<dyn Read + Send>)
-        },
-        to,
-        pin.size,
-        progress,
-        cancel,
-        STALL,
-    )?;
-    if done != pin.size || sha != pin.sha256 {
-        return Err(UpscalerError::Checksum);
-    }
-    Ok(())
-}
-
-/// No data for this long and the connection is dead, even if it never closes.
-const STALL: Duration = Duration::from_secs(60);
-
-/// The body `open` connects to, into `to`, answering how many bytes arrived
-/// and their SHA-256. Connecting and reading happen on a thread of their own,
-/// so Cancel and a stalled connection are noticed within a fraction of a
-/// second — also while it's still connecting. On either, that thread is left
-/// behind: it never touches the file, and ends on its next read (nobody is
-/// receiving anymore) or when ureq's timeouts run out.
-fn receive(
-    open: impl FnOnce() -> Result<Box<dyn Read + Send>, String> + Send + 'static,
-    to: &Path,
-    size: u64,
-    progress: &mut impl FnMut(u64, u64),
-    cancel: &AtomicBool,
-    stall: Duration,
-) -> Result<(u64, String), UpscalerError> {
-    let (tx, rx) = mpsc::sync_channel::<std::io::Result<Vec<u8>>>(4);
-    std::thread::spawn(move || {
-        let mut body = match open() {
-            Ok(body) => body,
-            Err(e) => {
-                let _ = tx.send(Err(std::io::Error::other(e)));
-                return;
-            }
-        };
-        loop {
-            let mut buf = vec![0u8; 256 * 1024];
-            let read = body.read(&mut buf).map(|n| {
-                buf.truncate(n);
-                buf
-            });
-            let last = !matches!(&read, Ok(chunk) if !chunk.is_empty());
-            if tx.send(read).is_err() || last {
-                return;
-            }
-        }
-    });
-
     let mut file = fs::File::create(to).map_err(|e| io_err(to, e))?;
     let mut hasher = Sha256::new();
     let mut done = 0u64;
-    let mut last_data = Instant::now();
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(UpscalerError::Cancelled);
-        }
-        let chunk = match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(Ok(chunk)) => chunk,
-            Ok(Err(e)) => return Err(UpscalerError::Download(e.to_string())),
-            Err(RecvTimeoutError::Timeout) if last_data.elapsed() < stall => continue,
-            Err(RecvTimeoutError::Timeout) => {
-                return Err(UpscalerError::Download(format!(
-                    "la conexión no manda datos hace {} s",
-                    stall.as_secs()
-                )));
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                return Err(UpscalerError::Download("la conexión se cortó".into()));
-            }
-        };
-        if chunk.is_empty() {
-            break;
-        }
-        last_data = Instant::now();
-        hasher.update(&chunk);
-        file.write_all(&chunk).map_err(|e| io_err(to, e))?;
+    let open = tatu_net::get(tatu_net::agent(), pin.url);
+    tatu_net::stream(cancel, open, |chunk| {
         done += chunk.len() as u64;
-        if done > size {
-            break;
+        if done > pin.size {
+            return Err(UpscalerError::Checksum);
         }
-        progress(done, size);
-    }
+        hasher.update(chunk);
+        file.write_all(chunk).map_err(|e| io_err(to, e))?;
+        progress(done, pin.size);
+        Ok(())
+    })?;
     file.flush().map_err(|e| io_err(to, e))?;
-    Ok((done, format!("{:x}", hasher.finalize())))
+    if done != pin.size || format!("{:x}", hasher.finalize()) != pin.sha256 {
+        return Err(UpscalerError::Checksum);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -376,79 +289,45 @@ mod tests {
         assert!(!files.exists(), "an untrusted cache is removed");
     }
 
-    /// A connection that never sends another byte.
-    struct Stalled;
-    impl Read for Stalled {
-        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-            std::thread::sleep(Duration::from_secs(3600));
-            Ok(0)
-        }
+    /// Serves `body` once, over HTTP on this machine.
+    fn serve(body: &'static [u8]) -> String {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut request = BufReader::new(listener.accept().unwrap().0);
+            let mut line = String::new();
+            while request.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            let stream = request.get_mut();
+            let len = body.len();
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n\r\n").unwrap();
+            stream.write_all(body).unwrap();
+        });
+        url
     }
 
+    /// SHA-256 of `abc`.
+    const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
     #[test]
-    fn a_stalled_download_gives_up_and_cancel_answers_at_once() {
+    fn only_exactly_the_pinned_file_is_kept() {
         let tmp = tempfile::tempdir().unwrap();
         let to = tmp.path().join("package.7z.part");
-        let started = Instant::now();
-        let open = || Ok(Box::new(Stalled) as Box<dyn Read + Send>);
-        let stalled = receive(
-            open,
-            &to,
-            SIZE,
-            &mut |_, _| {},
-            &AtomicBool::new(false),
-            Duration::from_millis(300),
-        );
-        assert!(matches!(stalled, Err(UpscalerError::Download(_))));
-        let cancelled = receive(
-            open,
-            &to,
-            SIZE,
-            &mut |_, _| {},
-            &AtomicBool::new(true),
-            STALL,
-        );
-        assert!(matches!(cancelled, Err(UpscalerError::Cancelled)));
-        // Cancel also answers while it's still connecting.
-        let connecting = || -> Result<Box<dyn Read + Send>, String> {
-            std::thread::sleep(Duration::from_secs(3600));
-            Err("never".into())
+        let get = |body: &'static [u8]| {
+            let pin = Pinned {
+                url: &serve(body),
+                size: 3,
+                sha256: ABC,
+            };
+            download(&pin, &to, &mut |_, _| {}, &Cancel::new())
         };
-        let cancelled = receive(
-            connecting,
-            &to,
-            SIZE,
-            &mut |_, _| {},
-            &AtomicBool::new(true),
-            STALL,
-        );
-        assert!(matches!(cancelled, Err(UpscalerError::Cancelled)));
-        assert!(started.elapsed() < Duration::from_secs(5));
-        let refused =
-            || -> Result<Box<dyn Read + Send>, String> { Err("connection refused".into()) };
-        let failed = receive(
-            refused,
-            &to,
-            SIZE,
-            &mut |_, _| {},
-            &AtomicBool::new(false),
-            STALL,
-        );
-        assert!(matches!(failed, Err(UpscalerError::Download(e)) if e.contains("refused")));
-
-        let (done, sha) = receive(
-            || Ok(Box::new(&b"abc"[..]) as Box<dyn Read + Send>),
-            &to,
-            SIZE,
-            &mut |_, _| {},
-            &AtomicBool::new(false),
-            STALL,
-        )
-        .unwrap();
-        assert_eq!(done, 3);
-        assert_eq!(
-            sha,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
+        get(b"abc").unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"abc");
+        for body in [&b"abd"[..], &b"ab"[..], &b"abcd"[..]] {
+            assert!(matches!(get(body), Err(UpscalerError::Checksum)));
+            assert!(!to.exists(), "a file that isn't the pinned one is removed");
+        }
     }
 }

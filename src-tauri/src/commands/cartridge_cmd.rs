@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -6,6 +7,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::SharedState;
 use crate::cartridge::{self, RemovableDrive};
+use crate::downloads::Downloads;
 use crate::drm;
 
 #[tauri::command]
@@ -269,10 +271,13 @@ pub async fn refresh_cartridge_drm(
 /// undo an install that already succeeded.
 #[tauri::command]
 pub async fn fetch_cartridge_art(
+    downloads: State<'_, Arc<Downloads>>,
     state: State<'_, SharedState>,
     app_id: u64,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
     let (api_key, manual) = {
         let s = state.lock().map_err(|e| e.to_string())?;
         (
@@ -289,10 +294,17 @@ pub async fn fetch_cartridge_art(
             PathBuf::from(mount_point),
             app_id,
             artwork,
+            download.cancel.clone(),
         )
         .await;
     }
-    cartridge::fetch_cartridge_art(api_key, PathBuf::from(mount_point), app_id).await
+    cartridge::fetch_cartridge_art(
+        api_key,
+        PathBuf::from(mount_point),
+        app_id,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Same as `fetch_cartridge_art`, for a GOG app — no Steam appid to key
@@ -300,11 +312,14 @@ pub async fn fetch_cartridge_art(
 /// drives a title search instead. See `cartridge::fetch_gog_cartridge_art`.
 #[tauri::command]
 pub async fn fetch_gog_cartridge_art(
+    downloads: State<'_, Arc<Downloads>>,
     state: State<'_, SharedState>,
     app_id: u64,
     title: String,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
     let (api_key, manual) = {
         let s = state.lock().map_err(|e| e.to_string())?;
         (
@@ -318,48 +333,96 @@ pub async fn fetch_gog_cartridge_art(
             PathBuf::from(mount_point),
             app_id,
             artwork,
+            download.cancel.clone(),
         )
         .await;
     }
-    cartridge::fetch_gog_cartridge_art(api_key, PathBuf::from(mount_point), app_id, title).await
+    cartridge::fetch_gog_cartridge_art(
+        api_key,
+        PathBuf::from(mount_point),
+        app_id,
+        title,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Caches this app's short Steam store description onto the cartridge
 /// (#205), for the launcher's info panel (#204). Public endpoint, no API
 /// key. Same best-effort treatment as `fetch_cartridge_art`.
 #[tauri::command]
-pub async fn fetch_cartridge_description(app_id: u64, mount_point: String) -> Result<(), String> {
-    cartridge::fetch_cartridge_description(PathBuf::from(mount_point), app_id).await
+pub async fn fetch_cartridge_description(
+    downloads: State<'_, Arc<Downloads>>,
+    app_id: u64,
+    mount_point: String,
+    cancel_token: String,
+) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
+    cartridge::fetch_cartridge_description(
+        PathBuf::from(mount_point),
+        app_id,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Same as `fetch_cartridge_description`, for a GOG app matched to a Steam
 /// listing by title. See `cartridge::fetch_gog_cartridge_description`.
 #[tauri::command]
 pub async fn fetch_gog_cartridge_description(
+    downloads: State<'_, Arc<Downloads>>,
     app_id: u64,
     title: String,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
-    cartridge::fetch_gog_cartridge_description(PathBuf::from(mount_point), app_id, title).await
+    let download = downloads.claim(&cancel_token)?;
+    cartridge::fetch_gog_cartridge_description(
+        PathBuf::from(mount_point),
+        app_id,
+        title,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Caches this app's Steam store screenshots onto the cartridge (#213's
 /// Tatu-side half — the launcher's gallery UI already shipped in #211,
 /// with nothing to actually show until this exists).
 #[tauri::command]
-pub async fn fetch_cartridge_screenshots(app_id: u64, mount_point: String) -> Result<(), String> {
-    cartridge::fetch_cartridge_screenshots(PathBuf::from(mount_point), app_id).await
+pub async fn fetch_cartridge_screenshots(
+    downloads: State<'_, Arc<Downloads>>,
+    app_id: u64,
+    mount_point: String,
+    cancel_token: String,
+) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
+    cartridge::fetch_cartridge_screenshots(
+        PathBuf::from(mount_point),
+        app_id,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Same as `fetch_cartridge_screenshots`, for a GOG app matched to a Steam
 /// listing by title. See `cartridge::fetch_gog_cartridge_screenshots`.
 #[tauri::command]
 pub async fn fetch_gog_cartridge_screenshots(
+    downloads: State<'_, Arc<Downloads>>,
     app_id: u64,
     title: String,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
-    cartridge::fetch_gog_cartridge_screenshots(PathBuf::from(mount_point), app_id, title).await
+    let download = downloads.claim(&cancel_token)?;
+    cartridge::fetch_gog_cartridge_screenshots(
+        PathBuf::from(mount_point),
+        app_id,
+        title,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Caches this app's Steam trailer, transcoded to `.ogv`, onto the
@@ -367,19 +430,35 @@ pub async fn fetch_gog_cartridge_screenshots(
 /// "Preparar launcher" step has the trailer toggle checked, unlike art and
 /// description above which always run.
 #[tauri::command]
-pub async fn fetch_cartridge_trailer(app_id: u64, mount_point: String) -> Result<(), String> {
-    cartridge::fetch_cartridge_trailer(PathBuf::from(mount_point), app_id).await
+pub async fn fetch_cartridge_trailer(
+    downloads: State<'_, Arc<Downloads>>,
+    app_id: u64,
+    mount_point: String,
+    cancel_token: String,
+) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
+    cartridge::fetch_cartridge_trailer(PathBuf::from(mount_point), app_id, download.cancel.clone())
+        .await
 }
 
 /// Same as `fetch_cartridge_trailer`, for a GOG app matched to a Steam
 /// listing by title. See `cartridge::fetch_gog_cartridge_trailer`.
 #[tauri::command]
 pub async fn fetch_gog_cartridge_trailer(
+    downloads: State<'_, Arc<Downloads>>,
     app_id: u64,
     title: String,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
-    cartridge::fetch_gog_cartridge_trailer(PathBuf::from(mount_point), app_id, title).await
+    let download = downloads.claim(&cancel_token)?;
+    cartridge::fetch_gog_cartridge_trailer(
+        PathBuf::from(mount_point),
+        app_id,
+        title,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Bundles the shared umu-run + Proton + Steam Linux Runtime files onto the
@@ -389,11 +468,15 @@ pub async fn fetch_gog_cartridge_trailer(
 /// happens at most once per Tatu install, cached outside the cartridge.
 #[tauri::command]
 pub async fn bundle_linux_runtime(
+    downloads: State<'_, Arc<Downloads>>,
     mount_point: String,
     busy: State<'_, crate::busy::LongTasks>,
+    cancel_token: String,
 ) -> Result<(), String> {
+    let mut download = downloads.claim(&cancel_token)?;
+    download.reserve(&["el runtime de Proton"])?;
     let _busy = busy.begin();
-    cartridge::bundle_linux_runtime(PathBuf::from(mount_point)).await
+    cartridge::bundle_linux_runtime(PathBuf::from(mount_point), download.cancel.clone()).await
 }
 
 /// Copies both the Linux and Windows launcher binaries onto the cartridge
@@ -557,10 +640,13 @@ pub async fn install_non_steam_to_cartridge(
 /// see `add_non_steam_app`'s own doc comment for why the two were split.
 #[tauri::command]
 pub async fn fetch_non_steam_cartridge_art(
+    downloads: State<'_, Arc<Downloads>>,
     state: State<'_, SharedState>,
     non_steam_id: u64,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
     let (api_key, manual) = {
         let s = state.lock().map_err(|e| e.to_string())?;
         (
@@ -571,8 +657,14 @@ pub async fn fetch_non_steam_cartridge_art(
     let Some(artwork) = manual else {
         return Ok(());
     };
-    cartridge::save_selected_artwork(api_key, PathBuf::from(mount_point), non_steam_id, artwork)
-        .await
+    cartridge::save_selected_artwork(
+        api_key,
+        PathBuf::from(mount_point),
+        non_steam_id,
+        artwork,
+        download.cancel.clone(),
+    )
+    .await
 }
 
 /// Same as `fetch_cartridge_description`, for a non-Steam shortcut with a
@@ -582,10 +674,13 @@ pub async fn fetch_non_steam_cartridge_art(
 /// non_steam_cartridge_art`).
 #[tauri::command]
 pub async fn fetch_non_steam_cartridge_description(
+    downloads: State<'_, Arc<Downloads>>,
     state: State<'_, SharedState>,
     non_steam_id: u64,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
     let steam_app_id = {
         let s = state.lock().map_err(|e| e.to_string())?;
         s.non_steam
@@ -600,6 +695,7 @@ pub async fn fetch_non_steam_cartridge_description(
         PathBuf::from(mount_point),
         non_steam_id,
         steam_app_id,
+        download.cancel.clone(),
     )
     .await
 }
@@ -608,10 +704,13 @@ pub async fn fetch_non_steam_cartridge_description(
 /// `fetch_non_steam_cartridge_description` for the id split.
 #[tauri::command]
 pub async fn fetch_non_steam_cartridge_screenshots(
+    downloads: State<'_, Arc<Downloads>>,
     state: State<'_, SharedState>,
     non_steam_id: u64,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
     let steam_app_id = {
         let s = state.lock().map_err(|e| e.to_string())?;
         s.non_steam
@@ -626,6 +725,7 @@ pub async fn fetch_non_steam_cartridge_screenshots(
         PathBuf::from(mount_point),
         non_steam_id,
         steam_app_id,
+        download.cancel.clone(),
     )
     .await
 }
@@ -636,10 +736,13 @@ pub async fn fetch_non_steam_cartridge_screenshots(
 /// trailer toggle is checked.
 #[tauri::command]
 pub async fn fetch_non_steam_cartridge_trailer(
+    downloads: State<'_, Arc<Downloads>>,
     state: State<'_, SharedState>,
     non_steam_id: u64,
     mount_point: String,
+    cancel_token: String,
 ) -> Result<(), String> {
+    let download = downloads.claim(&cancel_token)?;
     let steam_app_id = {
         let s = state.lock().map_err(|e| e.to_string())?;
         s.non_steam
@@ -654,6 +757,7 @@ pub async fn fetch_non_steam_cartridge_trailer(
         PathBuf::from(mount_point),
         non_steam_id,
         steam_app_id,
+        download.cancel.clone(),
     )
     .await
 }

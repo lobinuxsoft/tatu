@@ -1,7 +1,11 @@
+use std::sync::Arc;
+
 use ce_launcher::{
     CeInstall, CeStatus, CtTableEntry, ensure_installed, list_tables, open_for_game, status,
 };
+use tauri::State;
 
+use crate::downloads::Downloads;
 use crate::steam::detect_game_exe;
 
 #[tauri::command]
@@ -10,10 +14,15 @@ pub fn ce_install_status() -> CeStatus {
 }
 
 #[tauri::command]
-pub async fn ce_install_trigger() -> Result<CeInstall, String> {
+pub async fn ce_install_trigger(
+    downloads: State<'_, Arc<Downloads>>,
+    cancel_token: String,
+) -> Result<CeInstall, String> {
+    let mut download = downloads.claim(&cancel_token)?;
+    download.reserve(&["Cheat Engine"])?;
     // Runs off the main thread: a sync command blocks every window.
     tauri::async_runtime::spawn_blocking(move || -> Result<CeInstall, String> {
-        ensure_installed().map_err(|e| e.to_string())
+        ensure_installed(&download.cancel).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

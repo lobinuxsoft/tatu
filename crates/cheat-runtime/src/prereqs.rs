@@ -4,7 +4,7 @@
 //! function that takes a game install directory and reports whether the
 //! dependency is in place. Network / download / install logic lives in
 //! `tatu-tracker::prereqs` — keeping it out of this crate avoids dragging
-//! `ureq` / `zip` deps into anything that just wants to read manifests.
+//! network / `zip` deps into anything that just wants to read manifests.
 //!
 //! ### REFramework
 //!

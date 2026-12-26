@@ -1,4 +1,5 @@
 import { invoke, listen } from "../tauri.js";
+import { cancelDownload } from "../downloads.js";
 import { esc, formatBytes, downloadToken } from "../utils.js";
 import {
   settingsHtml,
@@ -125,7 +126,7 @@ async function prepare(ctx, el) {
   const token = downloadToken();
   el.querySelector('[data-pc="cancel"]').onclick = e => {
     e.target.disabled = true;
-    invoke("pc_cancel_download", { token }).catch(() => {});
+    cancelDownload(token);
   };
   const unlisten = await listen("optiscaler_progress", e => {
     const { done, total } = e.payload || {};

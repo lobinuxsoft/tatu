@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-ureq = "3"
+tatu-net = { path = "../tatu-net" }
 zip = "9"
 sha2 = "0.10"
 dirs = "6"

@@ -1,4 +1,5 @@
 use std::path::Path;
+use tatu_net::Agent;
 
 use crate::drm::{self, DrmInfo, Preservability};
 
@@ -53,7 +54,7 @@ pub fn refresh_drm_and_inject(
     mount_point: &Path,
     template_x86: &Path,
     template_x64: &Path,
-    pcgw_agent: Option<&ureq::Agent>,
+    pcgw_agent: Option<&Agent>,
     steam_id: &str,
 ) -> Result<Vec<PrepareDrmResult>, String> {
     // Reconciles the marker against Steam's own manifests first (#244) — a

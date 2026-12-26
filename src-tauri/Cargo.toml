@@ -7,7 +7,9 @@ edition = "2024"
 tauri = { version = "2", features = ["devtools"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-ureq = { version = "3", features = ["json", "cookies"] }
+# Every network call goes through here: the 60 s silence rule and Cancel.
+# Nothing else in the workspace depends on an HTTP client.
+tatu-net = { path = "../crates/tatu-net" }
 tokio = { version = "1", features = ["rt"] }
 dirs = "6"
 tauri-plugin-opener = "2"

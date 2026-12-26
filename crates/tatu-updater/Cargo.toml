@@ -12,7 +12,7 @@ sha2 = "0.10"
 thiserror = "2"
 # Same majors the rest of the workspace already uses, so no second copy of
 # any of them lands in the dep tree.
-ureq = "3"
+tatu-net = { path = "../tatu-net" }
 flate2 = "1"
 tar = "0.4"
 zip = "9"

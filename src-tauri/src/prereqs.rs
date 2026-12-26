@@ -1,7 +1,7 @@
 //! User-side installer for [`cheat_runtime::Prereq`] variants (#98).
 //!
 //! Detection lives in `cheat_runtime::prereqs` (filesystem-only, deps-free).
-//! The installer side is here because it pulls `ureq` for the GitHub
+//! The installer side is here because it goes to the network for the GitHub
 //! Releases JSON + zip blob download, plus the `zip` crate to extract
 //! the dinput8.dll out of praydog's release archive.
 //!
@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 
 use cheat_runtime::{UnityBackend, detect_unity_backend};
 use serde::Deserialize;
+use tatu_net::{Agent, Cancel, NetError};
 
 const GITHUB_API: &str = "https://api.github.com/repos/praydog/REFramework-nightly/releases/latest";
 const ASSET_NAME: &str = "REFramework.zip";
@@ -53,8 +54,11 @@ const MONO_PROXY_NAME: &str = "winhttp.dll";
 
 #[derive(Debug, thiserror::Error)]
 pub enum PrereqError {
-    #[error("github releases API request failed: {0}")]
+    #[error("github releases request failed: {0}")]
     Network(String),
+    /// Cancelled, or a server gone silent: the notices the whole app shares.
+    #[error(transparent)]
+    Net(NetError),
     #[error("github releases JSON had no asset named {0}")]
     AssetMissing(&'static str),
     #[error("download body was {got} bytes; expected at least {min}")]
@@ -73,6 +77,15 @@ pub enum PrereqError {
     EmptyDll,
     #[error("{0} is not a Unity Mono game; the Mono collector only loads into Mono runtimes")]
     NotMonoUnity(String),
+}
+
+impl From<NetError> for PrereqError {
+    fn from(e: NetError) -> Self {
+        match e {
+            NetError::Cancelled | NetError::Silent => Self::Net(e),
+            other => Self::Network(other.to_string()),
+        }
+    }
 }
 
 /// What the installer wrote, for the UI's success toast.
@@ -109,19 +122,21 @@ struct ReleaseAsset {
 /// succeed. Any existing `dinput8.dll` is moved to a numbered backup
 /// (`dinput8.dll.tatu-backup` / `.tatu-backup.2` / …) so a botched
 /// install doesn't shred an unrelated mod the user had in place.
-pub fn install_reframework(game_dir: &Path) -> Result<InstalledInfo, PrereqError> {
+pub fn install_reframework(game_dir: &Path, cancel: &Cancel) -> Result<InstalledInfo, PrereqError> {
     if !game_dir.is_dir() {
         return Err(PrereqError::GameDirMissing(game_dir.display().to_string()));
     }
 
-    let release = fetch_latest_release()?;
+    let agent = tatu_net::session(USER_AGENT);
+    let release = fetch_latest_release(&agent, cancel)?;
     let asset = release
         .assets
         .iter()
         .find(|a| a.name == ASSET_NAME)
         .ok_or(PrereqError::AssetMissing(ASSET_NAME))?;
 
-    let zip_bytes = download_blob(&asset.browser_download_url)?;
+    let open = tatu_net::get(&agent, &asset.browser_download_url);
+    let zip_bytes = tatu_net::fetch(cancel, DOWNLOAD_LIMIT, open)?;
     if zip_bytes.len() < 256 * 1024 {
         return Err(PrereqError::DownloadTooSmall {
             got: zip_bytes.len() as u64,
@@ -181,44 +196,18 @@ pub fn install_mono_collector(game_dir: &Path) -> Result<InstalledInfo, PrereqEr
     })
 }
 
-fn fetch_latest_release() -> Result<ReleasePayload, PrereqError> {
-    let agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(crate::http::IDLE))
-        .timeout_per_read(Some(crate::http::IDLE))
-        .user_agent(USER_AGENT)
-        .build()
-        .new_agent();
-    let body: ReleasePayload = agent
-        .get(GITHUB_API)
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| PrereqError::Network(e.to_string()))?
-        .body_mut()
-        .read_json()
-        .map_err(|e| PrereqError::Network(format!("JSON parse: {e}")))?;
-    Ok(body)
-}
+/// 32 MB: REFramework.zip is ~6-12 MB; anything past that is either a wrong
+/// asset or a runaway download.
+const DOWNLOAD_LIMIT: u64 = 32 * 1024 * 1024;
 
-fn download_blob(url: &str) -> Result<Vec<u8>, PrereqError> {
-    let agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(crate::http::IDLE))
-        .timeout_per_read(Some(crate::http::IDLE))
-        .user_agent(USER_AGENT)
-        .build()
-        .new_agent();
-    let mut response = agent
-        .get(url)
-        .call()
-        .map_err(|e| PrereqError::Network(e.to_string()))?;
-    // 32 MB ceiling — REFramework.zip is ~6-12 MB; anything past that is
-    // either a wrong asset or a runaway download.
-    let body = response
-        .body_mut()
-        .with_config()
-        .limit(32 * 1024 * 1024)
-        .read_to_vec()
-        .map_err(|e| PrereqError::Network(format!("body read: {e}")))?;
-    Ok(body)
+fn fetch_latest_release(agent: &Agent, cancel: &Cancel) -> Result<ReleasePayload, NetError> {
+    let agent = agent.clone();
+    tatu_net::json(cancel, move || {
+        agent
+            .get(GITHUB_API)
+            .header("Accept", "application/vnd.github+json")
+            .call()
+    })
 }
 
 fn extract_dll_from_zip(zip_bytes: &[u8]) -> Result<Vec<u8>, PrereqError> {

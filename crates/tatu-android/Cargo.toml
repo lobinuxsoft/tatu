@@ -9,9 +9,9 @@ description = "Sends a locally installed game folder to an Android device over t
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 thiserror = "2"
-# `platform_tools::download` — same majors ce-launcher already uses for its
-# own download-and-extract, so no second copy lands in the dep tree.
-ureq = "3"
+# `platform_tools::download` — same zip major ce-launcher already uses for
+# its own download-and-extract, so no second copy lands in the dep tree.
+tatu-net = { path = "../tatu-net" }
 zip = "9"
 
 [dev-dependencies]

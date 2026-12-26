@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
+use tatu_net::Cancel;
 use tauri::{Emitter, Manager, State};
 
 use crate::SharedState;
+use crate::downloads::Downloads;
 use crate::gog_account::{self, GogTokens};
 use crate::gog_download;
 
@@ -13,27 +14,6 @@ use crate::gog_download;
 /// / Steam Store, applied here since `api.gog.com` documents no rate limit
 /// either way.
 const GOG_TITLE_LOOKUP_DELAY_MS: u64 = 300;
-
-/// A GOG download's own stop signal, separate from `SharedState` (that one
-/// is persisted to `state.json` on every save — this is pure runtime
-/// coordination, gone the moment the app closes). Only one GOG download can
-/// run at a time from the UI (one modal), so a single slot is enough; a
-/// second `gog_download_game` call replaces it rather than stacking.
-#[derive(Default)]
-pub struct GogDownloadCancel(pub Mutex<Option<Arc<AtomicBool>>>);
-
-/// Requests that the in-flight GOG download stop after its current file.
-/// A no-op if nothing is downloading — the UI only shows the button while
-/// a download is visibly running, but a stale click racing the download's
-/// own completion should never be treated as an error.
-#[tauri::command]
-pub fn gog_cancel_download(state: State<'_, GogDownloadCancel>) {
-    if let Ok(guard) = state.0.lock()
-        && let Some(flag) = guard.as_ref()
-    {
-        flag.store(true, Ordering::Relaxed);
-    }
-}
 
 #[tauri::command]
 pub fn gog_login_url() -> String {
@@ -172,6 +152,8 @@ pub async fn fetch_gog_extra_details(app_id: u64) -> Result<gog_account::GogExtr
 /// collision with it or with whatever non-Steam cartridge layout #236 ends
 /// up designing — the actual game folder name under it still comes from
 /// GOG's own `Repository.install_directory`, not invented here.
+// Tauri hands each managed state and argument in separately.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn gog_download_game(
     app: tauri::AppHandle,
@@ -179,8 +161,9 @@ pub fn gog_download_game(
     game_name: String,
     mount_point: String,
     language: String,
+    cancel_token: String,
     state: State<'_, SharedState>,
-    cancel_state: State<'_, GogDownloadCancel>,
+    downloads: State<'_, Arc<Downloads>>,
 ) -> Result<(), String> {
     let tokens = {
         let s = state.lock().map_err(|e| e.to_string())?;
@@ -189,8 +172,8 @@ pub fn gog_download_game(
             .ok_or("No hay una cuenta GOG conectada")?
     };
 
-    let cancel = Arc::new(AtomicBool::new(false));
-    *cancel_state.0.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
+    let mut download = downloads.claim(&cancel_token)?;
+    download.reserve(&[&format!("{game_name} (GOG)")])?;
     let busy = app.state::<crate::busy::LongTasks>().begin();
 
     std::thread::spawn(move || {
@@ -202,7 +185,7 @@ pub fn gog_download_game(
             &game_name,
             &mount_point,
             &language,
-            &cancel,
+            &download.cancel,
         ) {
             // Cancellation isn't a failure — the button that requested it
             // already told the user what's happening, this just confirms
@@ -210,7 +193,7 @@ pub fn gog_download_game(
             // whole reason this exists, #243: a modal that could only ever
             // be dismissed by clicking outside gave no way to tell whether
             // a download was still running in the background).
-            if cancel.load(Ordering::Relaxed) {
+            if download.cancel.is_cancelled() {
                 let _ = app.emit("gog_download_cancelled", ());
             } else {
                 let _ = app.emit("gog_download_error", e);
@@ -309,21 +292,29 @@ fn run_gog_download(
     game_name: &str,
     mount_point: &str,
     language: &str,
-    cancel: &AtomicBool,
+    cancel: &Cancel,
 ) -> Result<(), String> {
-    let access_token = refreshed_access_token(app, tokens)?;
-    let (build, repo, depot) = resolve_depot(&access_token, product_id, language)?;
-
-    let _ = app.emit(
-        "gog_download_started",
-        serde_json::json!({
-            "product_id": product_id,
-            "version_name": build.version_name,
-            "os": build.os,
-        }),
-    );
-    let manifest = gog_download::fetch_depot_manifest(&access_token, &depot)?;
-    let endpoints = gog_download::fetch_secure_link(&access_token, product_id)?;
+    // Everything asked before the first byte of the game, off this thread so
+    // Cancel answers here too. Cancelled halfway, a refreshed token is still
+    // saved.
+    let (repo, depot, manifest, endpoints) = {
+        let (app, tokens, language) = (app.clone(), tokens.clone(), language.to_string());
+        tatu_net::run(cancel, move || -> Result<_, String> {
+            let access_token = refreshed_access_token(&app, &tokens)?;
+            let (build, repo, depot) = resolve_depot(&access_token, product_id, &language)?;
+            let _ = app.emit(
+                "gog_download_started",
+                serde_json::json!({
+                    "product_id": product_id,
+                    "version_name": build.version_name,
+                    "os": build.os,
+                }),
+            );
+            let manifest = gog_download::fetch_depot_manifest(&access_token, &depot)?;
+            let endpoints = gog_download::fetch_secure_link(&access_token, product_id)?;
+            Ok((repo, depot, manifest, endpoints))
+        })??
+    };
 
     let cartridge_base = PathBuf::from(mount_point).join("GOG");
     let dest_root = gog_download::install_root(&cartridge_base, &repo)?;
@@ -343,10 +334,8 @@ fn run_gog_download(
         &depot,
         &manifest,
         &dest_root,
+        cancel,
         |item| {
-            if cancel.load(Ordering::Relaxed) {
-                return false;
-            }
             done += 1;
             let is_last = done == total;
             if is_last || last_emit.elapsed() >= std::time::Duration::from_millis(200) {
@@ -356,7 +345,6 @@ fn run_gog_download(
                     serde_json::json!({ "current": done, "total": total, "path": item.path }),
                 );
             }
-            true
         },
     )?;
 

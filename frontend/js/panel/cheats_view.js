@@ -1,5 +1,6 @@
 import { invoke } from "../tauri.js";
 import { state } from "../state.js";
+import { cancelScope } from "../downloads.js";
 import { esc } from "../utils.js";
 
 function gameNameFor(gameId) {
@@ -99,15 +100,39 @@ function wireBanner(panel, gameId) {
     btn.disabled = true;
     const original = btn.textContent;
     btn.textContent = "Installing...";
+    const download = cancellableInstall(btn);
     try {
-      await invoke("ce_install_trigger");
+      await download.run("ce_install_trigger");
       await loadCheats(gameId);
     } catch (e) {
+      if (download.cancelled) {
+        btn.textContent = original;
+        btn.disabled = false;
+        return;
+      }
       btn.textContent = "Failed";
       btn.title = String(e);
       setTimeout(() => { btn.textContent = original; btn.disabled = false; btn.removeAttribute("title"); }, 2500);
+    } finally {
+      download.done();
     }
   });
+}
+
+// A Cancel button next to an install button, for as long as its download
+// runs.
+function cancellableInstall(btn) {
+  const download = cancelScope();
+  const cancel = document.createElement("button");
+  cancel.className = "ce-refresh-btn";
+  cancel.textContent = "Cancel";
+  cancel.onclick = () => {
+    cancel.disabled = true;
+    download.cancel();
+  };
+  btn.after(cancel);
+  download.done = () => cancel.remove();
+  return download;
 }
 
 function wireTables(panel, gameId) {
@@ -193,8 +218,9 @@ function wirePrereqBanner(panel, gameId) {
       const original = btn.textContent;
       btn.disabled = true;
       btn.textContent = "Installing…";
+      const download = cancellableInstall(btn);
       try {
-        const result = await invoke("cheat_runtime_prereqs_install", {
+        const result = await download.run("cheat_runtime_prereqs_install", {
           appId: String(gameId),
           kind,
         });
@@ -207,8 +233,10 @@ function wirePrereqBanner(panel, gameId) {
         setTimeout(() => loadCheats(gameId), 800);
       } catch (e) {
         btn.disabled = false;
-        btn.textContent = `✗ ${original} — ${String(e)}`;
-        btn.title = String(e);
+        btn.textContent = download.cancelled ? original : `✗ ${original} — ${String(e)}`;
+        btn.title = download.cancelled ? "" : String(e);
+      } finally {
+        download.done();
       }
     });
   });

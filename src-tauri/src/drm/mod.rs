@@ -24,13 +24,14 @@ pub use sources::login_pcgw;
 use sources::{
     fetch_from_pcgamingwiki, fetch_from_pcgamingwiki_by_title, fetch_from_steam, resolve_pcgw_title,
 };
+use tatu_net::Agent;
 
 /// Fetch DRM information for a Steam app ID, querying Steam Store and
 /// PCGamingWiki and merging the results with a Steam-copy-centric heuristic.
 /// `pcgw_agent` is `None` when the user hasn't set up PCGamingWiki
 /// credentials yet (see `login_pcgw`) — PCGW is skipped rather than
 /// treated as an error, same as any other source that comes back empty.
-pub fn fetch_drm_info(app_id: u64, pcgw_agent: Option<&ureq::Agent>) -> Result<DrmInfo, String> {
+pub fn fetch_drm_info(app_id: u64, pcgw_agent: Option<&Agent>) -> Result<DrmInfo, String> {
     let mut raw = RawDrm::default();
     let mut steam_name = None;
 
@@ -74,7 +75,7 @@ pub fn fetch_drm_info(app_id: u64, pcgw_agent: Option<&ureq::Agent>) -> Result<D
 /// Logs into PCGamingWiki for the Epic DRM lookup, telling apart "no
 /// credentials saved" from "the login didn't work" so the panel can say
 /// which one to fix.
-pub fn pcgw_session(username: &str, bot_password: &str) -> Result<ureq::Agent, EpicDrmUnavailable> {
+pub fn pcgw_session(username: &str, bot_password: &str) -> Result<Agent, EpicDrmUnavailable> {
     if username.trim().is_empty() || bot_password.is_empty() {
         return Err(EpicDrmUnavailable::NoCredentials);
     }
@@ -93,10 +94,7 @@ pub fn pcgw_session(username: &str, bot_password: &str) -> Result<ureq::Agent, E
 /// existed, so this can only find more pages than it used to, never fewer.
 /// A game PCGW has no page for comes back as `Unknown` with
 /// `epic::NO_PAGE_SOURCE`; only a failed DRM query is an error.
-pub fn fetch_epic_drm_info(
-    title: &str,
-    agent: &ureq::Agent,
-) -> Result<DrmInfo, EpicDrmUnavailable> {
+pub fn fetch_epic_drm_info(title: &str, agent: &Agent) -> Result<DrmInfo, EpicDrmUnavailable> {
     let variants = epic::title_variants(title);
     let page = resolve_pcgw_title(agent, &variants)
         .flatten()
@@ -143,7 +141,7 @@ mod tests {
     /// against the real API before this (the existing Steam path only ever
     /// queried by AppID). A raw `curl` probe of the same login flow hit a
     /// Cloudflare JS challenge (curl's TLS/HTTP fingerprint gets flagged as
-    /// a bot); going through the real `ureq`-based agent this module
+    /// a bot); going through the real agent this module
     /// already uses successfully for Steam's own DRM classification is the
     /// actual code path that matters, not a hand-rolled curl script.
     #[test]
