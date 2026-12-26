@@ -29,6 +29,7 @@ use std::collections::HashMap;
 
 use crate::linux_backend::LinuxBackend;
 use crate::parser::Script;
+use crate::process::ProcessIdentity;
 
 /// Linux-facing executor: a thin wrapper around
 /// [`tatu_engine::Engine`] specialised to [`LinuxBackend`].
@@ -61,8 +62,11 @@ impl Engine {
     /// [`tatu_engine::EnableOutcome`] in an [`ActiveCheat`] keyed on
     /// the original PID for backwards compatibility.
     pub fn enable(&mut self, script: &Script) -> Result<ActiveCheat, ExecError> {
+        // Before, not after: if the game dies meanwhile and its PID is
+        // reused, the record must not vouch for the newcomer.
+        let process = ProcessIdentity::of(self.pid());
         let outcome = self.inner.enable(script)?;
-        Ok(ActiveCheat::from_outcome(self.pid(), outcome))
+        Ok(ActiveCheat::from_outcome(self.pid(), process, outcome))
     }
 }
 

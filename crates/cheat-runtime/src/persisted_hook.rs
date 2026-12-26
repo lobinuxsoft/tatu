@@ -21,23 +21,33 @@
 //! After every successful `disable`, the caller deletes that file.
 //!
 //! At tracker startup, the Tauri layer walks the directory and offers to
-//! re-open each surviving record as an `ActiveCheat` whose `.disable()`
-//! reverts the trampoline using the same atomic POKEDATA path the live
-//! disable would have used. Records whose PID is no longer alive — the
-//! common case when the user already closed the game — are deleted
-//! silently, since the kernel reclaimed those pages on process exit.
+//! [`PersistedHook::restore`] each surviving record, which reverts the
+//! trampoline using the same atomic POKEDATA path the live disable would
+//! have used. Records whose game is no longer running — the common case
+//! when the user already closed it — are deleted silently, since the
+//! kernel reclaimed those pages on process exit.
+//!
+//! Records outlive reboots and PIDs get reused, so "still running" means
+//! the same [`ProcessIdentity`], not just a live PID: otherwise the restore
+//! would write into whatever process got that number.
 //!
 //! The file payload is intentionally minimal: addresses + bytes are all
 //! the rollback needs. Symbols aren't persisted because by the time we
 //! restore we want to forget them entirely (a fresh enable scan picks
 //! them up again).
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use nix::unistd::Pid;
 use serde::{Deserialize, Serialize};
+use tatu_engine::EnableOutcome;
+use tatu_engine::backend::Backend;
+
+use crate::linux_backend::LinuxBackend;
+use crate::process::ProcessIdentity;
 
 const PERSIST_SUBDIR: &str = "backlog-tracker/active-hooks";
 
@@ -76,12 +86,14 @@ pub enum PersistError {
 pub struct PersistedHook {
     pub app_id: String,
     pub feature_uuid: String,
-    /// Best-effort identification of the game process. We only use the PID
-    /// as a liveness probe (`/proc/<pid>/`); when the binary at the same
-    /// PID changed, recovery is skipped — the user must re-enable from
-    /// scratch.
+    /// Only trusted together with `process`: see
+    /// [`PersistedHook::game_still_running`].
     pub pid: i32,
     pub exe: String,
+    /// Which process `pid` was when the cheat was enabled. `None` in records
+    /// from versions that didn't save it; those are never restored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<ProcessIdentity>,
     /// ISO-8601 timestamp the enable completed at. Surface-only; the
     /// recovery code doesn't act on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -92,6 +104,26 @@ pub struct PersistedHook {
     /// Codecaves allocated by the enable. Reverting calls
     /// [`crate::alloc::dealloc_remote`] for each one.
     pub allocs: Vec<PersistedAlloc>,
+}
+
+/// How a [`PersistedHook::restore`] that didn't fail ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestoreOutcome {
+    /// The original bytes are back in the game.
+    Restored,
+    /// The recorded game isn't running any more (or the record can't prove
+    /// it is). Nothing was written anywhere.
+    GameGone,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RestoreError {
+    /// Nothing was written; trying again is safe.
+    #[error("could not attach to the game (pid {0})")]
+    Attach(Pid),
+    /// The codecaves are left in place because the code still jumps there.
+    #[error("{left} of {total} writes could not be reverted")]
+    Write { left: usize, total: usize },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -162,11 +194,64 @@ impl PersistedHook {
         }
     }
 
-    /// True if the recorded PID still exists in `/proc`. Caller treats a
-    /// `false` here as "game already exited, kernel reclaimed memory,
-    /// nothing to restore" and deletes the record.
-    pub fn pid_alive(&self) -> bool {
-        Path::new(&format!("/proc/{}", self.pid)).exists()
+    /// True if the recorded PID is still the process the cheat was enabled
+    /// in. Caller treats a `false` here as "game already exited, kernel
+    /// reclaimed memory, nothing to restore" and deletes the record. Records
+    /// without an identity can't be checked, so they are `false` too.
+    pub fn game_still_running(&self) -> bool {
+        self.process.is_some() && ProcessIdentity::of(self.pid_typed()) == self.process
+    }
+
+    /// Put the original bytes back and release the codecaves, only if the
+    /// PID is still the recorded game. The on-disk record is left for the
+    /// caller to delete.
+    pub fn restore(&self) -> Result<RestoreOutcome, RestoreError> {
+        if !self.game_still_running() {
+            return Ok(RestoreOutcome::GameGone);
+        }
+        let pid = self.pid_typed();
+        let mut backend = LinuxBackend::new(pid);
+        if !backend.attach() {
+            return if self.game_still_running() {
+                Err(RestoreError::Attach(pid))
+            } else {
+                Ok(RestoreOutcome::GameGone)
+            };
+        }
+        // Check again now that the process is stopped under us: the kernel
+        // can't hand its PID to another one until we let go, so this answer
+        // holds for every write below.
+        if !self.game_still_running() {
+            backend.detach();
+            return Ok(RestoreOutcome::GameGone);
+        }
+        let mut outcome = EnableOutcome {
+            undo: self
+                .writes
+                .iter()
+                .map(|w| (w.addr, w.original.clone()))
+                .collect(),
+            // Released below, each one after its own check: the rollback
+            // detaches before it gets to them.
+            allocs: HashMap::new(),
+            symbols: HashMap::new(),
+        };
+        tatu_engine::rollback(&mut backend, &mut outcome);
+        if !outcome.undo.is_empty() {
+            return Err(RestoreError::Write {
+                left: outcome.undo.len(),
+                total: self.writes.len(),
+            });
+        }
+        for alloc in &self.allocs {
+            if !self.game_still_running() {
+                break;
+            }
+            if let Err(e) = backend.dealloc(alloc.addr, alloc.size) {
+                eprintln!("[orphans] dealloc @{:#x} failed: {e}", alloc.addr);
+            }
+        }
+        Ok(RestoreOutcome::Restored)
     }
 
     /// PID typed for use with the rest of `cheat-runtime`.
@@ -273,6 +358,11 @@ mod tests {
             feature_uuid: "abc".into(),
             pid: 1234,
             exe: "Game.exe".into(),
+            process: Some(ProcessIdentity {
+                boot_id: "0f7c".into(),
+                start_ticks: 987654,
+                exe: "wine64-preloader".into(),
+            }),
             started_at: Some("2026-05-19T01:23:45Z".into()),
             writes: vec![PersistedWrite {
                 addr: 0x143006e96,
@@ -315,6 +405,7 @@ mod tests {
             feature_uuid: "exist".into(),
             pid: 1,
             exe: "x".into(),
+            process: None,
             started_at: None,
             writes: vec![],
             allocs: vec![],
@@ -342,5 +433,143 @@ mod tests {
         let record: PersistedHook = serde_json::from_str(legacy).unwrap();
         assert_eq!(record.app_id, "1");
         assert_eq!(record.pid, 42);
+        assert_eq!(record.process, None);
+    }
+
+    /// Stands in for the game: a child process with 4 bytes of its own to
+    /// overwrite, in a read-only page like the game's code.
+    struct FakeGame {
+        child: std::process::Child,
+        addr: u64,
+        before: Vec<u8>,
+    }
+
+    const RESTORED: [u8; 4] = [0xde, 0xad, 0xbe, 0xef];
+
+    impl FakeGame {
+        fn start() -> Self {
+            let child = std::process::Command::new("sleep")
+                .arg("60")
+                .spawn()
+                .expect("spawn sleep");
+            // Give the child a moment to map its image.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let pid = Pid::from_raw(child.id() as i32);
+            let header = crate::maps::read_maps(pid)
+                .expect("child maps")
+                .into_iter()
+                .find(|r| r.offset == 0 && r.perms.read && !r.path.as_os_str().is_empty())
+                .expect("ELF header region");
+            // Padding of the ELF header: nothing reads it once loaded.
+            let addr = header.start + 8;
+            let before = crate::memory::read_bytes(pid, addr, 4).expect("read child");
+            assert_ne!(before, RESTORED);
+            Self {
+                child,
+                addr,
+                before,
+            }
+        }
+
+        fn pid(&self) -> Pid {
+            Pid::from_raw(self.child.id() as i32)
+        }
+
+        fn bytes(&self) -> Vec<u8> {
+            crate::memory::read_bytes(self.pid(), self.addr, 4).expect("read child")
+        }
+
+        fn record(&self) -> PersistedHook {
+            PersistedHook {
+                app_id: "1".into(),
+                feature_uuid: "f".into(),
+                pid: self.pid().as_raw(),
+                exe: "Game.exe".into(),
+                process: ProcessIdentity::of(self.pid()),
+                started_at: None,
+                writes: vec![PersistedWrite {
+                    addr: self.addr,
+                    original: RESTORED.to_vec(),
+                }],
+                allocs: vec![],
+            }
+        }
+
+        /// The record must be refused with the PID alive and its memory
+        /// left exactly as it was.
+        fn assert_untouched_by(&self, record: &PersistedHook) {
+            assert!(ProcessIdentity::of(self.pid()).is_some(), "PID is alive");
+            assert!(!record.game_still_running());
+            assert_eq!(
+                record.restore().expect("not an error"),
+                RestoreOutcome::GameGone
+            );
+            assert_eq!(self.bytes(), self.before);
+        }
+    }
+
+    impl Drop for FakeGame {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    #[test]
+    fn restore_writes_into_the_same_process_and_leaves_it_running() {
+        let game = FakeGame::start();
+        // Through JSON, like a record read back after a crash.
+        let json = serde_json::to_string(&game.record()).unwrap();
+        let record: PersistedHook = serde_json::from_str(&json).unwrap();
+        assert!(record.game_still_running());
+        assert_eq!(record.restore().expect("restore"), RestoreOutcome::Restored);
+        assert_eq!(game.bytes(), RESTORED);
+        // Still the same process, and no longer stopped by the attach.
+        assert!(record.game_still_running());
+        let stat = fs::read_to_string(format!("/proc/{}/stat", game.pid())).unwrap();
+        assert!(!stat.contains(") T ") && !stat.contains(") t "), "{stat}");
+    }
+
+    #[test]
+    fn restore_leaves_a_reused_pid_alone() {
+        let game = FakeGame::start();
+        let mut record = game.record();
+        // Same PID and boot, but the process now there started later.
+        record.process.as_mut().unwrap().start_ticks -= 1;
+        game.assert_untouched_by(&record);
+
+        // Same PID and start time, but it runs another program.
+        let mut record = game.record();
+        record.process.as_mut().unwrap().exe = "wine64-preloader".into();
+        game.assert_untouched_by(&record);
+    }
+
+    #[test]
+    fn restore_leaves_a_pid_from_another_boot_alone() {
+        let game = FakeGame::start();
+        let mut record = game.record();
+        // Start times count from boot, so they can match across reboots.
+        record.process.as_mut().unwrap().boot_id = "another-boot".into();
+        game.assert_untouched_by(&record);
+    }
+
+    #[test]
+    fn restore_never_trusts_a_record_without_identity() {
+        let game = FakeGame::start();
+        let mut record = game.record();
+        record.process = None;
+        game.assert_untouched_by(&record);
+    }
+
+    #[test]
+    fn restore_after_the_game_exited_is_not_an_error() {
+        let game = FakeGame::start();
+        let record = game.record();
+        drop(game);
+        assert!(!record.game_still_running());
+        assert_eq!(
+            record.restore().expect("not an error"),
+            RestoreOutcome::GameGone
+        );
     }
 }
