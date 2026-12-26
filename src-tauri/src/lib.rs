@@ -15,6 +15,7 @@ mod gog_download;
 mod hltb;
 mod installed;
 mod inventory;
+mod issue_report;
 mod non_steam_lookup;
 mod pc;
 mod shortcuts;
@@ -173,6 +174,8 @@ macro_rules! tracker_handler {
             commands::android_perf_cmd::perf_delete,
             commands::update_cmd::update_check,
             commands::update_cmd::update_install,
+            commands::report_cmd::issue_report_draft,
+            commands::report_cmd::issue_report_link,
             $($extra),*
         ]
     };

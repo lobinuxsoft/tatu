@@ -6,6 +6,7 @@ import { renderGog } from "./js/render/gog.js";
 import { renderEgs } from "./js/render/egs.js";
 import { installExternalLinks } from "./js/links.js";
 import { openImportModal, closeImportModal } from "./js/modals/import.js";
+import { installReport } from "./js/modals/report.js";
 import { installModalA11y } from "./js/modals/a11y.js";
 import { doSync, doSyncNonSteam, doScanSizes, doFetchAllDrm, doFetchAllDetails, doFetchGogLibrary, doFetchEgsLibrary, doFetchAllEgsDrm, doScanCartridges, refreshInstalled } from "./js/actions.js";
 import { loadSettingsUI, checkConfigWarning, installSettingsHandlers } from "./js/settings.js";
@@ -323,6 +324,7 @@ async function refreshLibrary() {
 installSettingsHandlers();
 installThemeSwitcher();
 installExternalLinks();
+installReport();
 installModalA11y();
 installUpdater();
 

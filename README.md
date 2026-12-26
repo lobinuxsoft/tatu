@@ -47,6 +47,10 @@ cargo build --release -p tatu-tracker   # → target/release/tatu-tracker
 
 Full requirements, platform dependencies, and the Godot launcher build are on the [Building](https://github.com/lobinuxsoft/tatu/wiki/Building) wiki page.
 
+## Reporting a problem
+
+In Tatu, **Settings → Reportar un problema** (also at the bottom of the window) opens a GitHub issue in your browser with the version, your system and the last errors filled in. You review it and publish it yourself: Tatu sends nothing, and hides keys, accounts, Steam IDs and your home folder first. Without the app, use the [issue form](https://github.com/lobinuxsoft/tatu/issues/new/choose).
+
 ## Contributing
 
 1. Fork the repository
