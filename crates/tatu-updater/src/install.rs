@@ -251,7 +251,7 @@ pub(crate) fn write_verified(
                 actual,
             });
         }
-        if let Some(v) = signature.as_deref_mut() {
+        if let Some(v) = signature {
             v.finalize().map_err(|_| {
                 UpdateError::BadSignature("no corresponde al archivo bajado".into())
             })?;

@@ -215,17 +215,12 @@ mod tests {
     #[test]
     #[ignore = "needs network"]
     fn real_latest_release_is_installable() {
-        let agent = agent("tatu-updater-test");
-        let r = fetch_latest(&agent).unwrap();
+        let agent = tatu_net::session("tatu-updater-test");
+        let cancel = Cancel::new();
+        let r = fetch_latest(&agent, &cancel).unwrap();
         let sums_url = &r.asset(CHECKSUMS_ASSET).unwrap().url;
-        let sums = agent
-            .get(sums_url)
-            .call()
-            .unwrap()
-            .into_body()
-            .read_to_string()
-            .unwrap();
-        let sums = crate::parse_checksums(&sums);
+        let sums = tatu_net::fetch(&cancel, 1 << 20, tatu_net::get(&agent, sums_url)).unwrap();
+        let sums = crate::parse_checksums(&String::from_utf8_lossy(&sums));
         for name in [
             "Tatu.AppImage",
             "tatu-tracker-linux-amd64.tar.gz",
