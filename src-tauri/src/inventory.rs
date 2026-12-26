@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use tatu_net::{agent, explain};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TradingCard {
@@ -37,23 +38,16 @@ pub async fn fetch_game_cards(steam_id: String, app_id: u64) -> Result<GameCards
 }
 
 fn fetch_game_cards_sync(steam_id: &str, app_id: u64) -> Result<GameCards, String> {
-    let agent = ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_connect(Some(crate::http::IDLE))
-            .timeout_per_read(Some(crate::http::IDLE))
-            .build(),
-    );
-
     // Fetch gamecards page from Steam.
     let url = format!("https://steamcommunity.com/profiles/{steam_id}/gamecards/{app_id}");
     eprintln!("[cards] requesting {url}");
-    let html = agent
+    let html = agent()
         .get(&url)
         .call()
-        .map_err(|e| format!("Failed to fetch gamecards page: {e}"))?
+        .map_err(|e| explain("Failed to fetch gamecards page", e))?
         .into_body()
         .read_to_string()
-        .map_err(|e| format!("Failed to read gamecards page: {e}"))?;
+        .map_err(|e| explain("Failed to read gamecards page", e))?;
     eprintln!("[cards] got {} bytes from gamecards page", html.len());
 
     let cards = parse_gamecards_html(&html);
@@ -94,23 +88,16 @@ fn fetch_game_cards_sync(steam_id: &str, app_id: u64) -> Result<GameCards, Strin
 fn fetch_badge_images_sce(app_id: u64, user_level: u32) -> Result<Vec<Badge>, String> {
     let url = format!("https://www.steamcardexchange.net/index.php?gamepage-appid-{app_id}");
 
-    let agent = ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_connect(Some(crate::http::IDLE))
-            .timeout_per_read(Some(crate::http::IDLE))
-            .build(),
-    );
-
     eprintln!("[badges] requesting {url}");
-    let html = agent
+    let html = agent()
         .get(&url)
         .header("Connection", "close")
         .header("Accept-Encoding", "identity")
         .call()
-        .map_err(|e| format!("SCE request failed: {e}"))?
+        .map_err(|e| explain("SCE request failed", e))?
         .into_body()
         .read_to_string()
-        .map_err(|e| format!("SCE read failed: {e}"))?;
+        .map_err(|e| explain("SCE read failed", e))?;
     eprintln!("[badges] got {} bytes from steamcardexchange", html.len());
 
     // Badge images have alt attributes starting with "Series".

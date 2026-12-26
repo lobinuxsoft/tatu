@@ -1,4 +1,5 @@
 import { invoke, listen, opener } from "./tauri.js";
+import { cancelScope } from "./downloads.js";
 
 // "Hay una versión nueva de Tatu" banner + the Settings button. The backend
 // (update_cmd.rs / tatu-updater) does the GitHub lookup, the download, the
@@ -32,6 +33,8 @@ function setProgress(phase, done, total) {
   const wrap = $("updateProgressWrap");
   wrap.hidden = false;
   if (phase === "install") {
+    // Files are being replaced: too late to cancel.
+    $("updateCancelBtn").hidden = true;
     $("updateProgressBar").style.width = "100%";
     $("updateProgressText").textContent = "Instalando y reiniciando…";
     return;
@@ -49,11 +52,20 @@ async function install() {
   $("updateError").textContent = "";
   setProgress("download", 0, 0);
   forget(CACHE_KEY);
+  const download = cancelScope();
+  const cancelBtn = $("updateCancelBtn");
+  cancelBtn.hidden = false;
+  cancelBtn.disabled = false;
+  cancelBtn.onclick = () => {
+    cancelBtn.disabled = true;
+    download.cancel();
+  };
   try {
     // On success the app restarts into the new version and never returns here.
-    await invoke("update_install");
+    await download.run("update_install");
   } catch (e) {
-    $("updateError").textContent = "No se pudo actualizar: " + e;
+    $("updateError").textContent = download.cancelled ? String(e) : "No se pudo actualizar: " + e;
+    cancelBtn.hidden = true;
     $("updateProgressWrap").hidden = true;
     for (const id of ["updateInstallBtn", "updateDismissBtn"]) $(id).disabled = false;
     installing = false;

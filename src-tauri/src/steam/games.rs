@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use tatu_net::{agent, explain};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
@@ -64,13 +65,13 @@ pub fn fetch_games(api_key: &str, steam_id: &str) -> Result<Vec<Game>, String> {
          &include_appinfo=true&include_played_free_games=true"
     );
 
-    let body: serde_json::Value = crate::http::agent()
+    let body: serde_json::Value = agent()
         .get(&url)
         .call()
-        .map_err(|e| format!("HTTP error: {e}"))?
+        .map_err(|e| explain("HTTP error", e))?
         .body_mut()
         .read_json()
-        .map_err(|e| format!("JSON parse error: {e}"))?;
+        .map_err(|e| explain("JSON parse error", e))?;
 
     let raw_games = body
         .pointer("/response/games")
@@ -127,7 +128,7 @@ pub fn fetch_single_detail(game: &mut Game) -> bool {
         game.id
     );
 
-    let Ok(resp) = crate::http::agent().get(&url).call() else {
+    let Ok(resp) = agent().get(&url).call() else {
         return false;
     };
     let Ok(body) = resp.into_body().read_json::<serde_json::Value>() else {

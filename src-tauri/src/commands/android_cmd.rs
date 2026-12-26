@@ -6,9 +6,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::SharedState;
 use crate::android;
+use crate::downloads::Downloads;
 
 /// The in-flight send's stop signal — runtime-only coordination, same shape
-/// and reasoning as `gog_cmd::GogDownloadCancel` (one modal, so one send at
+/// and reasoning as `downloads::Downloads`, but a single slot (one modal, so one send at
 /// a time; a new send replaces the slot rather than stacking).
 #[derive(Default)]
 pub struct AndroidSendCancel(pub Mutex<Option<Arc<AtomicBool>>>);
@@ -101,12 +102,20 @@ fn adb_path(state: &State<'_, SharedState>) -> Result<String, String> {
 /// straight from Google (`tatu_android::platform_tools` — Tatu itself never
 /// ships them), then saved as the adb Tatu uses from now on.
 #[tauri::command]
-pub async fn android_download_adb(state: State<'_, SharedState>) -> Result<String, String> {
+pub async fn android_download_adb(
+    state: State<'_, SharedState>,
+    downloads: State<'_, Arc<Downloads>>,
+    cancel_token: String,
+) -> Result<String, String> {
     let dir = android::platform_tools_dir();
-    let adb = tokio::task::spawn_blocking(move || tatu_android::platform_tools::download(&dir))
-        .await
-        .map_err(|e| format!("Task error: {e}"))?
-        .map_err(|e| e.to_string())?;
+    let mut download = downloads.claim(&cancel_token)?;
+    download.reserve(&["adb"])?;
+    let adb = tokio::task::spawn_blocking(move || {
+        tatu_android::platform_tools::download(&dir, &download.cancel)
+    })
+    .await
+    .map_err(|e| format!("Task error: {e}"))?
+    .map_err(|e| e.to_string())?;
     let path = adb.display().to_string();
     let mut s = state.lock().map_err(|e| e.to_string())?;
     s.android.adb_path = path.clone();

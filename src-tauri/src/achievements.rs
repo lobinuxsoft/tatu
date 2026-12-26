@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use tatu_net::{HttpError, agent, explain};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Achievement {
@@ -30,15 +31,15 @@ pub fn fetch_game_achievements(
         "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/\
          ?appid={app_id}&key={api_key}&steamid={steam_id}&format=json"
     );
-    let player_body: serde_json::Value = match crate::http::agent().get(&player_url).call() {
+    let player_body: serde_json::Value = match agent().get(&player_url).call() {
         Ok(resp) => resp
             .into_body()
             .read_json()
-            .map_err(|e| format!("Failed to parse player achievements: {e}"))?,
-        Err(ureq::Error::StatusCode(403)) => {
+            .map_err(|e| explain("Failed to parse player achievements", e))?,
+        Err(HttpError::StatusCode(403)) => {
             return Err("Profile is not public".to_string());
         }
-        Err(e) => return Err(format!("Failed to fetch player achievements: {e}")),
+        Err(e) => return Err(explain("Failed to fetch player achievements", e)),
     };
 
     if player_body
@@ -84,13 +85,13 @@ pub fn fetch_game_achievements(
         "https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/\
          ?appid={app_id}&key={api_key}&l=english&format=json"
     );
-    let schema_body: serde_json::Value = crate::http::agent()
+    let schema_body: serde_json::Value = agent()
         .get(&schema_url)
         .call()
-        .map_err(|e| format!("Failed to fetch achievement schema: {e}"))?
+        .map_err(|e| explain("Failed to fetch achievement schema", e))?
         .body_mut()
         .read_json()
-        .map_err(|e| format!("Failed to parse achievement schema: {e}"))?;
+        .map_err(|e| explain("Failed to parse achievement schema", e))?;
 
     let schema_achs = schema_body
         .pointer("/game/availableGameStats/achievements")
@@ -160,15 +161,15 @@ pub fn fetch_max_unlock_time(api_key: &str, steam_id: &str, app_id: u64) -> Resu
         "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/\
          ?appid={app_id}&key={api_key}&steamid={steam_id}&format=json"
     );
-    let body: serde_json::Value = match crate::http::agent().get(&url).call() {
+    let body: serde_json::Value = match agent().get(&url).call() {
         Ok(resp) => resp
             .into_body()
             .read_json()
-            .map_err(|e| format!("Failed to parse player achievements: {e}"))?,
-        Err(ureq::Error::StatusCode(403)) => {
+            .map_err(|e| explain("Failed to parse player achievements", e))?,
+        Err(HttpError::StatusCode(403)) => {
             return Err("Profile is not public".to_string());
         }
-        Err(e) => return Err(format!("Failed to fetch player achievements: {e}")),
+        Err(e) => return Err(explain("Failed to fetch player achievements", e)),
     };
 
     let achs = body

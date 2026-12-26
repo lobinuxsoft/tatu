@@ -18,6 +18,7 @@ use flate2::read::ZlibDecoder;
 use md5::{Digest, Md5};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use tatu_net::{Cancel, NetError, agent, explain};
 
 use crate::gog_account::USER_AGENT;
 
@@ -128,16 +129,16 @@ pub struct CdnEndpoint {
 /// Proton-first cartridge story for Windows-only Steam depots).
 pub fn fetch_builds(access_token: &str, product_id: u64, os: &str) -> Result<Vec<Build>, String> {
     let url = format!("{CONTENT_SYSTEM}/products/{product_id}/os/{os}/builds?generation=2");
-    let mut response = crate::http::agent()
+    let mut response = agent()
         .get(&url)
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {access_token}"))
         .call()
-        .map_err(|e| format!("GOG builds request failed: {e}"))?;
+        .map_err(|e| explain("GOG builds request failed", e))?;
     let body: BuildsResponse = response
         .body_mut()
         .read_json()
-        .map_err(|e| format!("GOG builds response parse failed: {e}"))?;
+        .map_err(|e| explain("GOG builds response parse failed", e))?;
     Ok(body.items)
 }
 
@@ -166,16 +167,16 @@ pub fn fetch_depot_manifest(access_token: &str, depot: &Depot) -> Result<DepotMa
 /// content-system v2 response this module reads (`build.link`, depot
 /// manifests) is shaped this way.
 fn fetch_zlib_json<T: DeserializeOwned>(access_token: &str, url: &str) -> Result<T, String> {
-    let mut response = crate::http::agent()
+    let mut response = agent()
         .get(url)
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {access_token}"))
         .call()
-        .map_err(|e| format!("GOG request to {url} failed: {e}"))?;
+        .map_err(|e| explain(&format!("GOG request to {url} failed"), e))?;
     let compressed = response
         .body_mut()
         .read_to_vec()
-        .map_err(|e| format!("GOG response read failed ({url}): {e}"))?;
+        .map_err(|e| explain(&format!("GOG response read failed ({url})"), e))?;
     let mut decoder = ZlibDecoder::new(&compressed[..]);
     let mut json_bytes = Vec::new();
     decoder
@@ -202,16 +203,16 @@ pub fn fetch_secure_link(access_token: &str, product_id: u64) -> Result<Vec<CdnE
     let url = format!(
         "{CONTENT_SYSTEM}/products/{product_id}/secure_link?_version=2&generation=2&path=/"
     );
-    let mut response = crate::http::agent()
+    let mut response = agent()
         .get(&url)
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {access_token}"))
         .call()
-        .map_err(|e| format!("GOG secure_link request failed: {e}"))?;
+        .map_err(|e| explain("GOG secure_link request failed", e))?;
     let body: SecureLinkResponse = response
         .body_mut()
         .read_json()
-        .map_err(|e| format!("GOG secure_link response parse failed: {e}"))?;
+        .map_err(|e| explain("GOG secure_link response parse failed", e))?;
     let mut endpoints = body.urls;
     endpoints.sort_by_key(|e| e.fallback_only);
     Ok(endpoints)
@@ -251,62 +252,50 @@ fn build_chunk_url(endpoint: &CdnEndpoint, compressed_md5: &str) -> String {
 /// (catches decompression itself going wrong). Tries every endpoint in
 /// order, falling through on any failure (network or checksum) rather
 /// than giving up on the first mirror.
-pub fn download_chunk(endpoints: &[CdnEndpoint], chunk: &Chunk) -> Result<Vec<u8>, String> {
-    let mut last_err = "no CDN endpoints available".to_string();
+///
+/// Cancelled, it stops at once instead of trying the next mirror.
+pub fn download_chunk(
+    endpoints: &[CdnEndpoint],
+    chunk: &Chunk,
+    cancel: &Cancel,
+) -> Result<Vec<u8>, NetError> {
+    let mut last_err = NetError::Failed("no CDN endpoints available".to_string());
     for endpoint in endpoints {
-        let url = build_chunk_url(endpoint, &chunk.compressed_md5);
-        // ureq caps `read_to_vec()` at 10MB by default — real GOG chunks
-        // exceed that (confirmed live: a 443MB game hit the cap on its
-        // first oversized chunk, failing every endpoint with a body-size
-        // error instead of a real network/checksum failure). The manifest
-        // already tells us the exact expected size, so the limit is set
-        // from that instead of a guessed constant.
-        let compressed = match crate::http::agent().get(&url).call() {
-            Ok(mut response) => match response
-                .body_mut()
-                .with_config()
-                .limit(chunk.compressed_size + 4096)
-                .read_to_vec()
-            {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    last_err = format!("{}: read failed: {e}", endpoint.endpoint_name);
-                    continue;
-                }
-            },
-            Err(e) => {
-                last_err = format!("{}: request failed: {e}", endpoint.endpoint_name);
-                continue;
-            }
-        };
-
-        if compressed.len() as u64 != chunk.compressed_size
-            || hex_md5(&compressed) != chunk.compressed_md5
-        {
-            last_err = format!(
-                "{}: compressed chunk failed verification",
-                endpoint.endpoint_name
-            );
-            continue;
+        match download_chunk_from(endpoint, chunk, cancel) {
+            Ok(bytes) => return Ok(bytes),
+            Err(NetError::Cancelled) => return Err(NetError::Cancelled),
+            Err(e) => last_err = e.context(&endpoint.endpoint_name),
         }
-
-        let mut decoder = ZlibDecoder::new(&compressed[..]);
-        let mut decompressed = Vec::new();
-        if decoder.read_to_end(&mut decompressed).is_err() {
-            last_err = format!("{}: chunk decompression failed", endpoint.endpoint_name);
-            continue;
-        }
-        if decompressed.len() as u64 != chunk.size || hex_md5(&decompressed) != chunk.md5 {
-            last_err = format!(
-                "{}: decompressed chunk failed verification",
-                endpoint.endpoint_name
-            );
-            continue;
-        }
-
-        return Ok(decompressed);
     }
-    Err(format!("all CDN endpoints failed: {last_err}"))
+    Err(last_err.context("all CDN endpoints failed"))
+}
+
+fn download_chunk_from(
+    endpoint: &CdnEndpoint,
+    chunk: &Chunk,
+    cancel: &Cancel,
+) -> Result<Vec<u8>, NetError> {
+    let failed = |what: &str| Err(NetError::Failed(what.to_string()));
+    let url = build_chunk_url(endpoint, &chunk.compressed_md5);
+    // The manifest already tells the exact size, so the limit comes from it
+    // instead of a guessed constant (real chunks run past 10 MB).
+    let open = tatu_net::get(agent(), &url);
+    let compressed = tatu_net::fetch(cancel, chunk.compressed_size + 4096, open)?;
+    if compressed.len() as u64 != chunk.compressed_size
+        || hex_md5(&compressed) != chunk.compressed_md5
+    {
+        return failed("compressed chunk failed verification");
+    }
+
+    let mut decoder = ZlibDecoder::new(&compressed[..]);
+    let mut decompressed = Vec::new();
+    if decoder.read_to_end(&mut decompressed).is_err() {
+        return failed("chunk decompression failed");
+    }
+    if decompressed.len() as u64 != chunk.size || hex_md5(&decompressed) != chunk.md5 {
+        return failed("decompressed chunk failed verification");
+    }
+    Ok(decompressed)
 }
 
 fn hex_md5(data: &[u8]) -> String {
@@ -377,24 +366,32 @@ fn resolve_install_path(dest_root: &Path, item_path: &str) -> Result<PathBuf, St
 /// Downloads every chunk of `item`, writing each decompressed chunk in
 /// manifest order to `dest_root/item.path`. GOG splits large files into
 /// fixed-size chunks with no separate reassembly step — concatenating them
-/// in order as they arrive IS reassembly.
+/// in order as they arrive IS reassembly. Cut short (cancelled, or failed),
+/// the half-written file is removed.
 pub fn download_file(
     endpoints: &[CdnEndpoint],
     item: &DepotItem,
     dest_root: &Path,
+    cancel: &Cancel,
 ) -> Result<(), String> {
     let dest_path = resolve_install_path(dest_root, &item.path)?;
     if let Some(parent) = dest_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir {parent:?} failed: {e}"))?;
     }
-    let mut file =
-        fs::File::create(&dest_path).map_err(|e| format!("create {dest_path:?} failed: {e}"))?;
-    for chunk in &item.chunks {
-        let bytes = download_chunk(endpoints, chunk)?;
-        file.write_all(&bytes)
-            .map_err(|e| format!("write {dest_path:?} failed: {e}"))?;
+    let result = (|| -> Result<(), String> {
+        let mut file = fs::File::create(&dest_path)
+            .map_err(|e| format!("create {dest_path:?} failed: {e}"))?;
+        for chunk in &item.chunks {
+            let bytes = download_chunk(endpoints, chunk, cancel)?;
+            file.write_all(&bytes)
+                .map_err(|e| format!("write {dest_path:?} failed: {e}"))?;
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&dest_path);
     }
-    Ok(())
+    result
 }
 
 /// Downloads every file entry of `manifest` under `dest_root`. Directory
@@ -410,20 +407,17 @@ pub fn download_file(
 /// (`size`/`compressed_size`) against what the manifest's chunks actually
 /// summed to — catches a stale manifest or wrong depot picked, a class of
 /// mistake per-chunk MD5 checks alone can't see.
-/// `on_progress` returning `false` stops the download after the current
-/// file — cooperative cancellation, checked once per file rather than
-/// threaded into every chunk request. Live UX finding (2026-08-30): a
-/// download modal that could only ever be dismissed by clicking outside it
-/// (no real cancel) left the user unable to tell whether a download was
-/// still running in the background — real cancellation needed a real stop
-/// signal, not just hiding the UI.
+///
+/// `on_progress` is called before each file. `cancel` stops it at once, in
+/// the middle of a chunk too.
 pub fn download_depot(
     product_id: u64,
     endpoints: &[CdnEndpoint],
     depot: &Depot,
     manifest: &DepotManifest,
     dest_root: &Path,
-    mut on_progress: impl FnMut(&DepotItem) -> bool,
+    cancel: &Cancel,
+    mut on_progress: impl FnMut(&DepotItem),
 ) -> Result<(), String> {
     if depot.product_id != product_id.to_string() {
         return Err(format!(
@@ -438,10 +432,9 @@ pub fn download_depot(
         if !item.is_file() {
             continue;
         }
-        if !on_progress(item) {
-            return Err("download cancelled".to_string());
-        }
-        download_file(endpoints, item, dest_root)?;
+        cancel.check()?;
+        on_progress(item);
+        download_file(endpoints, item, dest_root, cancel)?;
         for chunk in &item.chunks {
             actual_size += chunk.size;
             actual_compressed_size += chunk.compressed_size;
@@ -494,6 +487,32 @@ mod tests {
     fn resolve_install_path_rejects_absolute_manifest_path() {
         let root = Path::new("/tmp/tatu-cartridge/MyGame");
         assert!(resolve_install_path(root, "/etc/passwd").is_err());
+    }
+
+    #[test]
+    fn a_cancelled_file_leaves_nothing_half_written() {
+        let root = tempfile::tempdir().unwrap();
+        let item = DepotItem {
+            path: "data/big.pak".to_string(),
+            item_type: "DepotFile".to_string(),
+            chunks: vec![Chunk {
+                compressed_md5: "4e57ae9ecb59d88b1f51be0a89a3cfaa".to_string(),
+                compressed_size: 1,
+                md5: String::new(),
+                size: 1,
+            }],
+        };
+        let endpoint = CdnEndpoint {
+            endpoint_name: "never asked".to_string(),
+            url_format: "http://127.0.0.1:1/{path}".to_string(),
+            parameters: HashMap::new(),
+            fallback_only: false,
+        };
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let got = download_file(&[endpoint], &item, root.path(), &cancel);
+        assert_eq!(got, Err("Descarga cancelada".to_string()));
+        assert!(!root.path().join("data/big.pak").exists());
     }
 
     fn depot(languages: &[&str], is_gog_depot: bool) -> Depot {
@@ -587,7 +606,7 @@ mod tests {
         );
 
         let chunk = &file.chunks[0];
-        let bytes = download_chunk(&endpoints, chunk)
+        let bytes = download_chunk(&endpoints, chunk, &Cancel::new())
             .expect("download_chunk failed verification on every endpoint");
         assert_eq!(bytes.len() as u64, chunk.size);
         assert_eq!(hex_md5(&bytes), chunk.md5);
@@ -638,10 +657,8 @@ mod tests {
             metadata_depot,
             &manifest,
             &dest_root,
-            |item| {
-                eprintln!("downloading {}", item.path);
-                true
-            },
+            &Cancel::new(),
+            |item| eprintln!("downloading {}", item.path),
         )
         .expect("download_depot failed");
 

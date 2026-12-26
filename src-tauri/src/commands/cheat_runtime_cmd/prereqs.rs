@@ -4,13 +4,16 @@
 //! the downloader on the user's click.
 //!
 //! Detection lives in `cheat_runtime::prereqs` (fs-only); the installer
-//! lives in `tatu_tracker::prereqs` (ureq + zip). This file is the thin
+//! lives in `tatu_tracker::prereqs` (network + zip). This file is the thin
 //! seam that resolves the Steam game dir per appid and hands the work
 //! to the right layer.
 
 use cheat_runtime::{Prereq, PrereqStatus, detect_reframework, load_manifests_for};
 use serde::Serialize;
+use std::sync::Arc;
+use tauri::State;
 
+use crate::downloads::Downloads;
 use crate::prereqs::{install_mono_collector, install_reframework};
 use crate::steam::find_install_path;
 use crate::steam::{LaunchOptOutcome, detect_game_exe, set_winhttp_override};
@@ -83,15 +86,20 @@ pub struct InstallResult {
 /// thread, so the 6-12 MB download used to freeze every window.
 #[tauri::command]
 pub async fn cheat_runtime_prereqs_install(
+    downloads: State<'_, Arc<Downloads>>,
     app_id: String,
     kind: String,
+    cancel_token: String,
 ) -> Result<InstallResult, String> {
+    let mut download = downloads.claim(&cancel_token)?;
+    download.reserve(&["REFramework"])?;
     // Runs off the main thread: a sync command blocks every window.
     tauri::async_runtime::spawn_blocking(move || -> Result<InstallResult, String> {
         let game_dir = find_install_path(&app_id).map_err(|e| e.to_string())?;
         match kind.as_str() {
             "reframework" => {
-                let info = install_reframework(&game_dir).map_err(|e| e.to_string())?;
+                let info =
+                    install_reframework(&game_dir, &download.cancel).map_err(|e| e.to_string())?;
                 Ok(InstallResult {
                     kind,
                     dll_path: info.dll_path,

@@ -1,6 +1,7 @@
 import { invoke, listen } from "../tauri.js";
 import { state } from "../state.js";
-import { esc, formatBytes } from "../utils.js";
+import { cancelDownload } from "../downloads.js";
+import { downloadToken, esc, formatBytes } from "../utils.js";
 
 // GOG has no Steam-style "trigger and poll" install — Tatu itself does the
 // download (content-system v2, #243), so this modal skips Steam's
@@ -128,7 +129,8 @@ async function startDownload(gameId, gameName, mountPoint) {
     `<div class="ach-progress-text" id="gogDlText">Preparando...</div></div>` +
     `<div class="gog-dl-path" id="gogDlPath"></div>` +
     `<div class="cartridge-actions"><button class="cartridge-btn-secondary" id="gogDlCancel">Cancelar</button></div>`;
-  document.getElementById("gogDlCancel").onclick = () => invoke("gog_cancel_download");
+  const cancelToken = downloadToken();
+  document.getElementById("gogDlCancel").onclick = () => cancelDownload(cancelToken);
 
   stopListening();
   downloadActive = true;
@@ -186,6 +188,7 @@ async function startDownload(gameId, gameName, mountPoint) {
       gameName,
       mountPoint,
       language: "en-US",
+      cancelToken,
     });
   } catch (e) {
     downloadActive = false;

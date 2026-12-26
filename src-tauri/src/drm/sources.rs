@@ -1,3 +1,5 @@
+use tatu_net::Agent;
+
 const PCGW_API: &str = "https://www.pcgamingwiki.com/w/api.php";
 const STEAM_APPDETAILS: &str = "https://store.steampowered.com/api/appdetails";
 // MediaWiki's own recommended shape (`name/version (contact) framework/version`,
@@ -32,7 +34,7 @@ pub(super) struct SteamStoreDrm {
 /// Query Steam Store appdetails and extract DRM-related fields.
 pub(super) fn fetch_from_steam(app_id: u64) -> Option<SteamStoreDrm> {
     let url = format!("{STEAM_APPDETAILS}?appids={app_id}&l=english");
-    let body: serde_json::Value = crate::http::agent()
+    let body: serde_json::Value = tatu_net::agent()
         .get(&url)
         .header("User-Agent", USER_AGENT)
         .call()
@@ -73,19 +75,11 @@ pub(super) fn fetch_from_steam(app_id: u64) -> Option<SteamStoreDrm> {
 /// (`cookies` cargo feature) — log in once per bulk run, not per game, or
 /// the extra login round-trip eats into PCGW's 60 req/min budget for
 /// nothing.
-pub fn login_pcgw(username: &str, bot_password: &str) -> Option<ureq::Agent> {
+pub fn login_pcgw(username: &str, bot_password: &str) -> Option<Agent> {
     if username.is_empty() || bot_password.is_empty() {
         return None;
     }
-    let agent = ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .user_agent(USER_AGENT)
-            // Without these a stalled PCGW blocked its caller forever. Same
-            // rule as `crate::http`: only silence counts, reset on each read.
-            .timeout_connect(Some(crate::http::IDLE))
-            .timeout_per_read(Some(crate::http::IDLE))
-            .build(),
-    );
+    let agent = tatu_net::session(USER_AGENT);
 
     let token_url = format!("{PCGW_API}?action=query&meta=tokens&type=login&format=json");
     let token_body: serde_json::Value = agent
@@ -123,7 +117,7 @@ pub fn login_pcgw(username: &str, bot_password: &str) -> Option<ureq::Agent> {
 /// positional alignment Store ↔ DRM. `Infobox_game`/`Available_from` were
 /// renamed to `Game`/`Present` in PCGW's August 2026 migration — same
 /// migration that added the auth requirement `agent` satisfies.
-pub(super) fn fetch_from_pcgamingwiki(agent: &ureq::Agent, app_id: u64) -> Option<PcgwDrm> {
+pub(super) fn fetch_from_pcgamingwiki(agent: &Agent, app_id: u64) -> Option<PcgwDrm> {
     let url = format!(
         "{PCGW_API}?action=cargoquery\
          &tables=Game,Availability\
@@ -165,10 +159,7 @@ pub(super) fn fetch_from_pcgamingwiki(agent: &ureq::Agent, app_id: u64) -> Optio
 /// own title normalization and redirects (one request for all of them).
 /// `None` means the request itself failed; `Some(None)` means PCGW answered
 /// and has no page under any of them. See `epic::pick_resolved_title`.
-pub(super) fn resolve_pcgw_title(
-    agent: &ureq::Agent,
-    variants: &[String],
-) -> Option<Option<String>> {
+pub(super) fn resolve_pcgw_title(agent: &Agent, variants: &[String]) -> Option<Option<String>> {
     if variants.is_empty() {
         return Some(None);
     }
@@ -188,10 +179,7 @@ pub(super) fn resolve_pcgw_title(
 /// (accents, subtitle punctuation, edition suffixes) simply return no rows
 /// — same "no fuzzy guessing" bar `gog_account`'s own title-based catalog
 /// lookup already holds itself to.
-pub(super) fn fetch_from_pcgamingwiki_by_title(
-    agent: &ureq::Agent,
-    title: &str,
-) -> Option<PcgwDrm> {
+pub(super) fn fetch_from_pcgamingwiki_by_title(agent: &Agent, title: &str) -> Option<PcgwDrm> {
     let url = format!(
         "{PCGW_API}?action=cargoquery\
          &tables=Game,Availability\

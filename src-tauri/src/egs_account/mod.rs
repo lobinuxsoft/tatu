@@ -17,6 +17,9 @@
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+// IPv4 only: confirmed live (2026-09-16) that a download from Epic's CDN hung
+// on a network with a broken IPv6 route. Every host here has an IPv4 address.
+use tatu_net::{explain, ipv4_agent as agent};
 
 mod store_extras;
 pub use store_extras::{EgsExtraDetails, fetch_extra_details};
@@ -29,29 +32,6 @@ pub(crate) const USER_AGENT: &str =
 const OAUTH_HOST: &str = "account-public-service-prod03.ol.epicgames.com";
 const LIBRARY_HOST: &str = "library-service.live.use1a.on.epicgames.com";
 const CATALOG_HOST: &str = "catalog-public-service-prod06.ol.epicgames.com";
-
-/// `Ipv4Only`, not the default `Any`: confirmed live (2026-09-16, real
-/// download) a connection to Epic's CDN hung indefinitely mid-download —
-/// stuck in `SYN-SENT` to an IPv6 address, on a network with a broken/
-/// asymmetric IPv6 route. Same root cause and same fix
-/// `cartridge::runtime`'s Proton/umu-run downloader already needed for
-/// Steam's own CDN hosts — ureq's own address-fallback only retries the
-/// next resolved address on `ConnectionRefused`/`Timeout`, not on
-/// `HostUnreachable`, so a bad IPv6 route fails outright instead of falling
-/// back to the IPv4 address right behind it. Every EGS host here (Epic's
-/// own API, plus the fastly/akamai/cloudfront CDN mirrors) has a real IPv4
-/// address. A server that stays silent for `crate::http::IDLE` (no
-/// connection, answer or data) surfaces as a normal error instead of
-/// blocking the download thread forever; data arriving starts it over.
-pub(crate) fn agent() -> ureq::Agent {
-    ureq::Agent::new_with_config(
-        ureq::config::Config::builder()
-            .timeout_connect(Some(crate::http::IDLE))
-            .timeout_per_read(Some(crate::http::IDLE))
-            .ip_family(ureq::config::IpFamily::Ipv4Only)
-            .build(),
-    )
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct EgsTokens {
@@ -156,7 +136,7 @@ fn request_token(params: &[(&str, &str)]) -> Result<EgsTokens, String> {
     let auth =
         base64::engine::general_purpose::STANDARD.encode(format!("{CLIENT_ID}:{CLIENT_SECRET}"));
     let url = format!("https://{OAUTH_HOST}/account/api/oauth/token");
-    // `http_status_as_error(false)`: ureq's default turns a 4xx/5xx into an
+    // `http_status_as_error(false)`: the client's default turns a 4xx/5xx into an
     // `Err` that discards the response body — Epic's error responses are
     // themselves informative JSON (`errorMessage`, e.g. "the authorization
     // code you supplied was not found"), and losing that behind a bare
@@ -170,11 +150,11 @@ fn request_token(params: &[(&str, &str)]) -> Result<EgsTokens, String> {
         .http_status_as_error(false)
         .build()
         .send_form(params.iter().copied())
-        .map_err(|e| format!("EGS token request failed: {e}"))?;
+        .map_err(|e| explain("EGS token request failed", e))?;
     let body: serde_json::Value = response
         .body_mut()
         .read_json()
-        .map_err(|e| format!("EGS token response parse failed: {e}"))?;
+        .map_err(|e| explain("EGS token response parse failed", e))?;
 
     if let Some(err) = body.get("errorMessage").and_then(|v| v.as_str()) {
         return Err(format!("EGS login falló: {err}"));
@@ -241,11 +221,11 @@ pub fn fetch_owned_apps(access_token: &str) -> Result<Vec<EgsLibraryEntry>, Stri
             .header("User-Agent", USER_AGENT)
             .header("Authorization", &format!("Bearer {access_token}"))
             .call()
-            .map_err(|e| format!("EGS library request failed: {e}"))?;
+            .map_err(|e| explain("EGS library request failed", e))?;
         let body: serde_json::Value = response
             .body_mut()
             .read_json()
-            .map_err(|e| format!("EGS library response parse failed: {e}"))?;
+            .map_err(|e| explain("EGS library response parse failed", e))?;
 
         let records = body
             .get("records")

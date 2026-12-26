@@ -7,9 +7,8 @@
 //! the app state lock is only held to copy a game's entry out
 //! (`pc::snapshot`) or to record a launch-option change.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -19,87 +18,8 @@ use tatu_upscalers::{IniOption, UpscalerError, detect, official, optiscaler, pac
 use tauri::{AppHandle, Emitter, State};
 
 use crate::SharedState;
+use crate::downloads::Downloads;
 use crate::pc::{self, LaunchChange};
-
-/// The PC tab's downloads (OptiScaler's release, a vendor's runtime DLL):
-/// each with the stop signal its own Cancel button reaches by token, and the
-/// files it is fetching. Several can run at once — a second download of the
-/// *same* file is refused, they'd write the same half-downloaded copy.
-#[derive(Default)]
-pub struct Downloads(Mutex<Running>);
-
-#[derive(Default)]
-struct Running {
-    /// The frontend's token for one download → its stop signal.
-    by_token: HashMap<String, Arc<AtomicBool>>,
-    /// Files being downloaded right now, by any of them.
-    files: HashSet<String>,
-}
-
-/// One download; its token and files are released when dropped.
-struct Download {
-    downloads: Arc<Downloads>,
-    token: String,
-    files: Vec<String>,
-    flag: Arc<AtomicBool>,
-}
-
-impl Downloads {
-    /// No OptiScaler/DLSS download is in flight.
-    pub(crate) fn is_idle(&self) -> bool {
-        self.0.lock().is_ok_and(|r| r.by_token.is_empty())
-    }
-
-    /// A download the tab can cancel by `token`, before knowing what it will
-    /// fetch ([`Download::reserve`]). Held by the work it belongs to, which
-    /// outlives the command's borrow of the state.
-    fn claim(self: &Arc<Self>, token: &str) -> Result<Download, String> {
-        let mut running = self.0.lock().map_err(|e| e.to_string())?;
-        let flag = Arc::new(AtomicBool::new(false));
-        running.by_token.insert(token.to_string(), flag.clone());
-        Ok(Download {
-            downloads: Arc::clone(self),
-            token: token.to_string(),
-            files: Vec::new(),
-            flag,
-        })
-    }
-
-    fn cancel(&self, token: &str) {
-        if let Ok(running) = self.0.lock()
-            && let Some(flag) = running.by_token.get(token)
-        {
-            flag.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-    }
-}
-
-impl Download {
-    /// Take the files this download will fetch, or refuse: another one is
-    /// already fetching one of them.
-    fn reserve(&mut self, files: &[&str]) -> Result<(), String> {
-        let mut running = self.downloads.0.lock().map_err(|e| e.to_string())?;
-        if let Some(busy) = files.iter().find(|name| running.files.contains(**name)) {
-            return Err(format!("Ya se está descargando {busy}"));
-        }
-        for name in files {
-            running.files.insert((*name).to_string());
-            self.files.push((*name).to_string());
-        }
-        Ok(())
-    }
-}
-
-impl Drop for Download {
-    fn drop(&mut self) {
-        if let Ok(mut running) = self.downloads.0.lock() {
-            running.by_token.remove(&self.token);
-            for name in &self.files {
-                running.files.remove(name);
-            }
-        }
-    }
-}
 
 /// Game folders with an install, revert or swap in progress. One at a time
 /// per game: two at once race on the same manifest and backups (two detail
@@ -434,25 +354,19 @@ pub async fn optiscaler_prepare(
 ) -> Result<BTreeMap<&'static str, Vec<IniOption>>, String> {
     let mut download = downloads.claim(&cancel_token)?;
     download.reserve(&["OptiScaler"])?;
-    let flag = download.flag.clone();
+    let cancel = download.cancel.clone();
     blocking(move || {
         let files = package::ensure(
             &pc::cache_dir(),
             |done, total| {
                 let _ = app.emit("optiscaler_progress", Progress { done, total });
             },
-            &flag,
+            &cancel,
         )
         .map_err(|e| e.to_string())?;
         Ok(optiscaler::options(&files, None))
     })
     .await
-}
-
-/// Stop the download the tab started under `token`.
-#[tauri::command]
-pub fn pc_cancel_download(downloads: State<'_, Arc<Downloads>>, token: String) {
-    downloads.cancel(&token);
 }
 
 /// The upscaler codes for a custom OptiScaler build: from the OptiScaler.ini
@@ -717,7 +631,7 @@ pub async fn runtime_update(
     // Cancel works from the first moment the tab shows it: finding the
     // game's folder and exes can take a while.
     let mut download = downloads.claim(&cancel_token)?;
-    let flag = download.flag.clone();
+    let cancel = download.cancel.clone();
     let g = game(&state, &source, id).await?;
     let _busy = busy.claim(&g.root)?;
     blocking(move || {
@@ -767,7 +681,7 @@ pub async fn runtime_update(
                         },
                     );
                 },
-                &flag,
+                &cancel,
             )
             .map_err(|e| e.to_string())?;
             before += last;
@@ -775,9 +689,7 @@ pub async fn runtime_update(
         }
         // Cancelled after the last byte (or with everything cached): still
         // before the game is touched.
-        if flag.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(UpscalerError::Cancelled.to_string());
-        }
+        cancel.check().map_err(|e| e.to_string())?;
         let plan = official::plan(&g.root, &update, fetched, g.running.clone());
         patch::apply(&g.root, &plan)
             .map(|m| PatchView::from(&m))
@@ -1202,42 +1114,5 @@ fn launch_error_text(e: &crate::steam::LaunchOptError) -> String {
         }
         E::Io { path, source } => format!("{}: {source}", path.display()),
         E::Vdf(e) => format!("No pude leer la configuración de Steam: {e}"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn downloads_run_side_by_side_but_never_on_the_same_file() {
-        let downloads = Arc::new(Downloads::default());
-        let mut first = downloads.claim("t1").unwrap();
-        first.reserve(&["nvngx_dlss.dll"]).unwrap();
-        // Another game, another file: fine. The same file: refused.
-        let mut second = downloads.claim("t2").unwrap();
-        second.reserve(&["libxess.dll"]).unwrap();
-        assert!(
-            downloads
-                .claim("t3")
-                .unwrap()
-                .reserve(&["nvngx_dlss.dll"])
-                .is_err()
-        );
-
-        // Cancel reaches the one that asked for it, and no other.
-        downloads.cancel("t2");
-        assert!(!first.flag.load(std::sync::atomic::Ordering::Relaxed));
-        assert!(second.flag.load(std::sync::atomic::Ordering::Relaxed));
-        downloads.cancel("gone");
-
-        // Finished: its files and token are free again.
-        drop(first);
-        let mut third = downloads.claim("t4").unwrap();
-        third.reserve(&["nvngx_dlss.dll"]).unwrap();
-        drop(second);
-        drop(third);
-        let running = downloads.0.lock().unwrap();
-        assert!(running.files.is_empty() && running.by_token.is_empty());
     }
 }

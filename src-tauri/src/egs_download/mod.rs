@@ -22,14 +22,16 @@
 //! (#345).
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use flate2::read::ZlibDecoder;
 use sha1::{Digest, Sha1};
+use tatu_net::{Cancel, NetError, explain, ipv4_agent as agent};
 
-use crate::egs_account::{USER_AGENT, agent};
+use crate::egs_account::USER_AGENT;
 
 mod json_manifest;
 mod manifest;
@@ -87,11 +89,11 @@ pub fn fetch_manifest_mirrors(
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {access_token}"))
         .call()
-        .map_err(|e| format!("EGS manifest-list request failed: {e}"))?;
+        .map_err(|e| explain("EGS manifest-list request failed", e))?;
     let body: serde_json::Value = response
         .body_mut()
         .read_json()
-        .map_err(|e| format!("EGS manifest-list response parse failed: {e}"))?;
+        .map_err(|e| explain("EGS manifest-list response parse failed", e))?;
 
     let elements = body
         .get("elements")
@@ -148,7 +150,7 @@ pub fn fetch_manifest_mirrors(
 /// one succeeds — same fallback-through-mirrors approach `gog_download`
 /// uses for its own CDN endpoint list.
 pub fn fetch_manifest(mirrors: &[ManifestMirror]) -> Result<Manifest, String> {
-    let mut last_err = "no mirrors available".to_string();
+    let mut last_err = NetError::Failed("no mirrors available".to_string());
     for mirror in mirrors {
         let raw = match agent()
             .get(&mirror.manifest_url)
@@ -158,24 +160,24 @@ pub fn fetch_manifest(mirrors: &[ManifestMirror]) -> Result<Manifest, String> {
             Ok(mut response) => match response.body_mut().read_to_vec() {
                 Ok(bytes) => bytes,
                 Err(e) => {
-                    last_err = format!("manifest read failed: {e}");
+                    last_err = NetError::from(e).context("manifest read failed");
                     continue;
                 }
             },
             Err(e) => {
-                last_err = format!("manifest request failed: {e}");
+                last_err = NetError::from(e).context("manifest request failed");
                 continue;
             }
         };
         match parse_manifest(&raw) {
             Ok(manifest) => return Ok(manifest),
             Err(e) => {
-                last_err = format!("manifest parse failed: {e}");
+                last_err = NetError::Failed(format!("manifest parse failed: {e}"));
                 continue;
             }
         }
     }
-    Err(format!("all manifest mirrors failed: {last_err}"))
+    Err(explain("all manifest mirrors failed", last_err))
 }
 
 /// `chunk_dir` name depends on the manifest's own feature level — confirmed
@@ -236,6 +238,9 @@ fn chunk_path(feature_level: i32, chunk: &ChunkInfo) -> String {
     }
 }
 
+/// Real chunks are about 1 MB.
+const MAX_CHUNK_BYTES: u64 = 10 << 20;
+
 /// Downloads one chunk object, verifies its own header framing, decompresses
 /// it if needed, and verifies the result against the chunk list's SHA1 for
 /// that guid. Returns the chunk's full decompressed payload — callers slice
@@ -257,51 +262,54 @@ fn chunk_path(feature_level: i32, chunk: &ChunkInfo) -> String {
 /// explain. A brief, blanket network hiccup (VPN reroute, local link flap)
 /// does, and it clears within a couple seconds — same retry-then-give-up
 /// shape `gog_account::get_json_retrying` already uses for exactly this.
+///
+/// Cancelled, it stops at once: no other mirror, no other attempt.
 fn download_chunk(
     mirrors: &[ManifestMirror],
     manifest: &Manifest,
     chunk: &ChunkInfo,
-) -> Result<Vec<u8>, String> {
+    cancel: &Cancel,
+) -> Result<Vec<u8>, NetError> {
     const ATTEMPTS: u32 = 3;
     let path = chunk_path(manifest.feature_level, chunk);
-    let mut last_err = "no CDN mirrors available".to_string();
+    let mut last_err = NetError::Failed("no CDN mirrors available".to_string());
     for attempt in 1..=ATTEMPTS {
         for mirror in mirrors {
-            match download_chunk_from(mirror, chunk, &path) {
+            match download_chunk_from(mirror, chunk, &path, cancel) {
                 Ok(payload) => return Ok(payload),
+                Err(NetError::Cancelled) => return Err(NetError::Cancelled),
                 Err(e) => last_err = e,
             }
         }
         if attempt < ATTEMPTS {
-            std::thread::sleep(std::time::Duration::from_millis(500 * attempt as u64));
+            cancel.sleep(std::time::Duration::from_millis(500 * attempt as u64))?;
         }
     }
-    Err(format!(
-        "all CDN mirrors failed for chunk {path} after {ATTEMPTS} attempts: {last_err}"
-    ))
+    Err(last_err.context(&format!(
+        "all CDN mirrors failed for chunk {path} after {ATTEMPTS} attempts"
+    )))
 }
 
 fn download_chunk_from(
     mirror: &ManifestMirror,
     chunk: &ChunkInfo,
     path: &str,
-) -> Result<Vec<u8>, String> {
+    cancel: &Cancel,
+) -> Result<Vec<u8>, NetError> {
     let mut url = format!("{}/{path}", mirror.base_url);
     if !mirror.query_string.is_empty() {
         url.push('?');
         url.push_str(&mirror.query_string);
     }
 
-    let mut response = agent()
-        .get(&url)
-        .call()
-        .map_err(|e| format!("chunk request failed ({path}): {e}"))?;
-    let raw = response
-        .body_mut()
-        .read_to_vec()
-        .map_err(|e| format!("chunk read failed ({path}): {e}"))?;
+    let raw = tatu_net::fetch(cancel, MAX_CHUNK_BYTES, tatu_net::get(agent(), &url))
+        .map_err(|e| e.context(&format!("chunk request failed ({path})")))?;
+    parse_chunk(&raw, chunk, path).map_err(NetError::Failed)
+}
 
-    let mut r = ByteReader::new(&raw);
+/// The payload inside a chunk object as downloaded.
+fn parse_chunk(raw: &[u8], chunk: &ChunkInfo, path: &str) -> Result<Vec<u8>, String> {
+    let mut r = ByteReader::new(raw);
     let magic = r.u32()?;
     if magic != CHUNK_MAGIC {
         return Err(format!("chunk {path} has wrong magic {magic:#x}"));
@@ -390,90 +398,123 @@ fn resolve_install_path(dest_root: &Path, filename: &str) -> Result<PathBuf, Str
 /// duration of this call, not persisted — chunk bytes aren't reusable
 /// across a different game's manifest.
 ///
-/// `on_progress` returning `false` stops the download after the current
-/// file — same cooperative-cancellation shape `gog_download::download_depot`
-/// uses, checked once per file rather than per chunk.
+/// `on_progress` is called before each file. `cancel` stops it at once, in
+/// the middle of a chunk too; cut short, the file being written is removed.
 pub fn download_game(
     mirrors: &[ManifestMirror],
     manifest: &Manifest,
     dest_root: &Path,
-    mut on_progress: impl FnMut(&FileEntry) -> bool,
+    cancel: &Cancel,
+    mut on_progress: impl FnMut(&FileEntry),
 ) -> Result<(), String> {
     if mirrors.is_empty() {
         return Err("no CDN mirror available for chunk downloads".to_string());
     }
 
-    // A chunk stays in memory only until the last file part that reads it
-    // has been written. The old "clear after 64 chunks, checked per file"
-    // cap let one big .pak (thousands of ~1 MB chunks) pile up in RAM until
-    // that file ended, and re-downloaded chunks a later file still needed.
-    let mut chunk_cache: HashMap<[u32; 4], Vec<u8>> = HashMap::new();
-    let mut parts_left: HashMap<[u32; 4], usize> = HashMap::new();
+    let mut chunks = ChunkCache::new(mirrors, manifest);
     for file in &manifest.files {
-        for part in &file.chunk_parts {
-            *parts_left.entry(part.guid).or_insert(0) += 1;
-        }
-    }
-    let chunk_index: HashMap<[u32; 4], &ChunkInfo> =
-        manifest.chunks.iter().map(|c| (c.guid, c)).collect();
-
-    for file in &manifest.files {
-        if !on_progress(file) {
-            return Err("download cancelled".to_string());
-        }
+        cancel.check()?;
+        on_progress(file);
 
         let dest_path = resolve_install_path(dest_root, &file.filename)?;
         if let Some(parent) = dest_path.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("mkdir {parent:?} failed: {e}"))?;
         }
-        let mut out = fs::File::create(&dest_path)
-            .map_err(|e| format!("create {dest_path:?} failed: {e}"))?;
-
-        for part in &file.chunk_parts {
-            // Not `entry()`: filling a vacant entry here means a fallible
-            // network download, which the entry API has no clean way to
-            // express (`or_insert_with` requires an infallible closure).
-            #[allow(clippy::map_entry)]
-            if !chunk_cache.contains_key(&part.guid) {
-                let chunk_info = *chunk_index.get(&part.guid).ok_or_else(|| {
-                    format!("file {} references unknown chunk guid", file.filename)
-                })?;
-                let payload = download_chunk(mirrors, manifest, chunk_info)?;
-                chunk_cache.insert(part.guid, payload);
-            }
-            let start = part.offset as usize;
-            let end = start + part.size as usize;
-            let Some(bytes) = chunk_cache
-                .get(&part.guid)
-                .and_then(|payload| payload.get(start..end))
-            else {
-                return Err(format!(
-                    "chunk part for {} reads past its chunk's decompressed size",
-                    file.filename
-                ));
-            };
-            out.write_all(bytes)
-                .map_err(|e| format!("write {dest_path:?} failed: {e}"))?;
-            if let Some(left) = parts_left.get_mut(&part.guid) {
-                *left = left.saturating_sub(1);
-                if *left == 0 {
-                    chunk_cache.remove(&part.guid);
-                }
-            }
-        }
-
-        #[cfg(unix)]
-        if file.executable() {
-            use std::os::unix::fs::PermissionsExt;
-            if let Ok(meta) = fs::metadata(&dest_path) {
-                let mut perms = meta.permissions();
-                perms.set_mode(perms.mode() | 0o111);
-                let _ = fs::set_permissions(&dest_path, perms);
-            }
+        if let Err(e) = write_file(&mut chunks, file, &dest_path, cancel) {
+            let _ = fs::remove_file(&dest_path);
+            return Err(e);
         }
     }
 
     Ok(())
+}
+
+fn write_file(
+    chunks: &mut ChunkCache,
+    file: &FileEntry,
+    dest_path: &Path,
+    cancel: &Cancel,
+) -> Result<(), String> {
+    let mut out =
+        fs::File::create(dest_path).map_err(|e| format!("create {dest_path:?} failed: {e}"))?;
+    for part in &file.chunk_parts {
+        let payload = chunks.get(part.guid, &file.filename, cancel)?;
+        let start = part.offset as usize;
+        let end = start + part.size as usize;
+        let Some(bytes) = payload.get(start..end) else {
+            return Err(format!(
+                "chunk part for {} reads past its chunk's decompressed size",
+                file.filename
+            ));
+        };
+        out.write_all(bytes)
+            .map_err(|e| format!("write {dest_path:?} failed: {e}"))?;
+        chunks.part_written(part.guid);
+    }
+
+    #[cfg(unix)]
+    if file.executable() {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(dest_path) {
+            let mut perms = meta.permissions();
+            perms.set_mode(perms.mode() | 0o111);
+            let _ = fs::set_permissions(dest_path, perms);
+        }
+    }
+    Ok(())
+}
+
+/// The downloaded chunks still needed. A chunk stays in memory only until the
+/// last file part that reads it has been written. The old "clear after 64
+/// chunks, checked per file" cap let one big .pak (thousands of ~1 MB chunks)
+/// pile up in RAM until that file ended, and re-downloaded chunks a later
+/// file still needed.
+struct ChunkCache<'a> {
+    mirrors: &'a [ManifestMirror],
+    manifest: &'a Manifest,
+    index: HashMap<[u32; 4], &'a ChunkInfo>,
+    parts_left: HashMap<[u32; 4], usize>,
+    payloads: HashMap<[u32; 4], Vec<u8>>,
+}
+
+impl<'a> ChunkCache<'a> {
+    fn new(mirrors: &'a [ManifestMirror], manifest: &'a Manifest) -> Self {
+        let mut parts_left = HashMap::new();
+        for part in manifest.files.iter().flat_map(|f| &f.chunk_parts) {
+            *parts_left.entry(part.guid).or_insert(0) += 1;
+        }
+        Self {
+            mirrors,
+            manifest,
+            index: manifest.chunks.iter().map(|c| (c.guid, c)).collect(),
+            parts_left,
+            payloads: HashMap::new(),
+        }
+    }
+
+    /// The chunk's payload, downloaded if it isn't here yet.
+    fn get(&mut self, guid: [u32; 4], filename: &str, cancel: &Cancel) -> Result<&[u8], String> {
+        match self.payloads.entry(guid) {
+            Entry::Occupied(payload) => Ok(payload.into_mut()),
+            Entry::Vacant(slot) => {
+                let info = self
+                    .index
+                    .get(&guid)
+                    .ok_or_else(|| format!("file {filename} references unknown chunk guid"))?;
+                let payload = download_chunk(self.mirrors, self.manifest, info, cancel)?;
+                Ok(slot.insert(payload))
+            }
+        }
+    }
+
+    fn part_written(&mut self, guid: [u32; 4]) {
+        if let Some(left) = self.parts_left.get_mut(&guid) {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                self.payloads.remove(&guid);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -642,7 +683,8 @@ mod tests {
         assert!(!manifest.files.is_empty());
 
         let chunk = &manifest.chunks[0];
-        let payload = download_chunk(&mirrors, &manifest, chunk).expect("download_chunk failed");
+        let payload = download_chunk(&mirrors, &manifest, chunk, &Cancel::new())
+            .expect("download_chunk failed");
         assert!(!payload.is_empty());
     }
 
@@ -675,9 +717,8 @@ mod tests {
         let dest_root = std::env::temp_dir().join("tatu-egs-download-test");
         let _ = std::fs::remove_dir_all(&dest_root);
 
-        download_game(&mirrors, &manifest, &dest_root, |file| {
+        download_game(&mirrors, &manifest, &dest_root, &Cancel::new(), |file| {
             eprintln!("downloading {}", file.filename);
-            true
         })
         .expect("download_game failed");
 

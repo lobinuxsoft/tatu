@@ -35,7 +35,7 @@ pub use checksums::{parse_checksums, sha256_hex};
 pub use install::{
     ArchiveFormat, InstallKind, apply, cleanup_leftovers, download_verified, relaunch,
 };
-pub use release::{Asset, CHECKSUMS_ASSET, REPO, Release, agent, fetch_latest, parse_release};
+pub use release::{Asset, CHECKSUMS_ASSET, REPO, Release, fetch_latest, parse_release};
 pub use signing::{public_key, trusted_comment};
 pub use version::Version;
 
@@ -45,6 +45,9 @@ pub use version::Version;
 pub enum UpdateError {
     #[error("No pude consultar GitHub: {0}")]
     Network(String),
+    /// Cancelled, or a server gone silent: the notices the whole app shares.
+    #[error(transparent)]
+    Net(tatu_net::NetError),
     #[error("GitHub devolvió una release que no entiendo: {0}")]
     BadRelease(String),
     #[error("La release {tag} no trae el archivo {asset}")]
@@ -67,6 +70,15 @@ pub enum UpdateError {
     Unsupported(String),
     #[error("{0}")]
     Io(String),
+}
+
+impl From<tatu_net::NetError> for UpdateError {
+    fn from(e: tatu_net::NetError) -> Self {
+        match e {
+            tatu_net::NetError::Cancelled | tatu_net::NetError::Silent => Self::Net(e),
+            other => Self::Network(other.to_string()),
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, UpdateError>;

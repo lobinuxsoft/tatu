@@ -1,10 +1,11 @@
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, BufWriter, Read, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use sha2::{Digest, Sha256};
+use tatu_net::{Agent, Cancel};
 
 use crate::checksums::{hex, parse_checksums};
 use crate::release::{CHECKSUMS_ASSET, Release};
@@ -165,9 +166,10 @@ fn is_cargo_build(exe: &Path) -> bool {
 /// on any mismatch nothing is left behind. `progress(done, total)` is called
 /// as bytes arrive.
 pub fn download_verified(
-    agent: &ureq::Agent,
+    agent: &Agent,
     release: &Release,
     kind: &InstallKind,
+    cancel: &Cancel,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<PathBuf> {
     let name = kind
@@ -184,25 +186,20 @@ pub fn download_verified(
         .asset(CHECKSUMS_ASSET)
         .map_err(|_| UpdateError::MissingChecksum(release.tag.clone()))?;
 
-    let sums = get(agent, &sums_asset.url)?
-        .read_to_string()
-        .map_err(|e| UpdateError::Network(e.to_string()))?;
+    let sums = get_text(agent, &sums_asset.url, cancel)?;
     let expected = parse_checksums(&sums)
         .remove(name)
         .ok_or_else(|| UpdateError::MissingChecksum(release.tag.clone()))?;
 
-    let sig_text = get(agent, &sig_asset.url)?
-        .read_to_string()
-        .map_err(|e| UpdateError::Network(e.to_string()))?;
+    let sig_text = get_text(agent, &sig_asset.url, cancel)?;
     let sig = signing::decode_signature(&sig_text, &release.tag, name)?;
     let mut verifier = signing::verifier(&key, &sig)?;
 
     let dir = kind.dir()?;
     ensure_writable(dir)?;
     let dest = dir.join(format!(".{name}.download"));
-    let reader = get(agent, &asset.url)?.into_reader();
     write_verified(
-        reader,
+        |sink| tatu_net::stream(cancel, tatu_net::get(agent, &asset.url), sink),
         &dest,
         &expected,
         asset.size,
@@ -212,19 +209,20 @@ pub fn download_verified(
     Ok(dest)
 }
 
-fn get(agent: &ureq::Agent, url: &str) -> Result<ureq::Body> {
-    Ok(agent
-        .get(url)
-        .call()
-        .map_err(|e| UpdateError::Network(e.to_string()))?
-        .into_body())
+/// A checksum list or a signature: a few hundred bytes.
+fn get_text(agent: &Agent, url: &str, cancel: &Cancel) -> Result<String> {
+    let bytes = tatu_net::fetch(cancel, 1 << 20, tatu_net::get(agent, url))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Streams `reader` into `dest`, hashing on the way; removes `dest` and
-/// errors unless the SHA-256 equals `expected` and, when given, the
-/// signature verifies over the same bytes.
+/// What a download hands each piece to, as it arrives.
+type Sink<'a> = &'a mut dyn FnMut(&[u8]) -> Result<()>;
+
+/// Writes what `download` hands over into `dest`, hashing on the way; removes
+/// `dest` and errors unless the SHA-256 equals `expected` and, when given,
+/// the signature verifies over the same bytes.
 pub(crate) fn write_verified(
-    mut reader: impl Read,
+    download: impl FnOnce(Sink<'_>) -> Result<()>,
     dest: &Path,
     expected: &str,
     total: u64,
@@ -234,24 +232,17 @@ pub(crate) fn write_verified(
     let result = (|| {
         let mut writer = BufWriter::new(File::create(dest).map_err(|e| io_err(dest, e))?);
         let mut hasher = Sha256::new();
-        let mut buf = vec![0u8; 64 * 1024];
         let mut done = 0u64;
-        loop {
-            let n = reader
-                .read(&mut buf)
-                .map_err(|e| UpdateError::Network(e.to_string()))?;
-            if n == 0 {
-                break;
-            }
-            let chunk = buf.get(..n).unwrap_or(&buf);
+        download(&mut |chunk| {
             hasher.update(chunk);
             if let Some(v) = signature.as_deref_mut() {
                 v.update(chunk);
             }
             writer.write_all(chunk).map_err(|e| io_err(dest, e))?;
-            done += n as u64;
+            done += chunk.len() as u64;
             progress(done, total.max(done));
-        }
+            Ok(())
+        })?;
         writer.flush().map_err(|e| io_err(dest, e))?;
         let actual = hex(&hasher.finalize());
         if !actual.eq_ignore_ascii_case(expected) {
@@ -260,7 +251,7 @@ pub(crate) fn write_verified(
                 actual,
             });
         }
-        if let Some(v) = signature.as_deref_mut() {
+        if let Some(v) = signature {
             v.finalize().map_err(|_| {
                 UpdateError::BadSignature("no corresponde al archivo bajado".into())
             })?;
@@ -468,7 +459,11 @@ fn io_err(path: &Path, e: io::Error) -> UpdateError {
 mod tests {
     use super::*;
     use crate::sha256_hex;
-    use std::io::Cursor;
+
+    /// A download that hands over `bytes`, in pieces.
+    fn arriving(bytes: &[u8]) -> impl FnOnce(Sink<'_>) -> Result<()> {
+        move |sink| bytes.chunks(64 * 1024).try_for_each(sink)
+    }
 
     #[test]
     fn detects_appimage_first() {
@@ -511,7 +506,7 @@ mod tests {
         let data = vec![7u8; 200_000];
         let mut seen = Vec::new();
         write_verified(
-            Cursor::new(data.clone()),
+            arriving(&data),
             &dest,
             &sha256_hex(&data),
             data.len() as u64,
@@ -528,7 +523,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("f");
         let err = write_verified(
-            Cursor::new(b"tampered".to_vec()),
+            arriving(b"tampered"),
             &dest,
             &sha256_hex(b"original"),
             8,
@@ -537,6 +532,26 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, UpdateError::ChecksumMismatch { .. }));
+        assert!(!dest.exists());
+    }
+
+    #[test]
+    fn a_cancelled_download_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("f");
+        let err = write_verified(
+            |sink| {
+                sink(b"half")?;
+                Err(tatu_net::NetError::Cancelled.into())
+            },
+            &dest,
+            &sha256_hex(b"half"),
+            8,
+            None,
+            &mut |_, _| {},
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "Descarga cancelada");
         assert!(!dest.exists());
     }
 
@@ -550,7 +565,7 @@ mod tests {
 
         let mut v = signing::verifier(&key, &sig).unwrap();
         write_verified(
-            Cursor::new(TEST_PAYLOAD),
+            arriving(TEST_PAYLOAD),
             &dest,
             &sha256_hex(TEST_PAYLOAD),
             0,
@@ -565,7 +580,7 @@ mod tests {
         let forged = b"forged".to_vec();
         let mut v = signing::verifier(&key, &sig).unwrap();
         let err = write_verified(
-            Cursor::new(forged.clone()),
+            arriving(&forged),
             &dest,
             &sha256_hex(&forged),
             0,

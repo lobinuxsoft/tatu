@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
+use tatu_net::Cancel;
 use tauri::{Emitter, Manager, State};
 
 use crate::SharedState;
+use crate::downloads::Downloads;
 use crate::egs_account::{self, EgsOwnedGame, EgsTokens};
 use crate::egs_download;
 
@@ -19,21 +20,6 @@ use crate::egs_download;
 /// (catalog metadata for an owned game never changes) before reaching for
 /// parallel lookups.
 const EGS_TITLE_LOOKUP_DELAY_MS: u64 = 100;
-
-/// An EGS download's own stop signal — same runtime-only (never persisted)
-/// single-slot design `gog_cmd::GogDownloadCancel` uses, for the same
-/// reason: only one EGS download can run at a time from the UI.
-#[derive(Default)]
-pub struct EgsDownloadCancel(pub Mutex<Option<Arc<AtomicBool>>>);
-
-#[tauri::command]
-pub fn egs_cancel_download(state: State<'_, EgsDownloadCancel>) {
-    if let Ok(guard) = state.0.lock()
-        && let Some(flag) = guard.as_ref()
-    {
-        flag.store(true, Ordering::Relaxed);
-    }
-}
 
 #[tauri::command]
 pub fn egs_login_url() -> String {
@@ -248,24 +234,25 @@ pub fn egs_download_game(
     app: tauri::AppHandle,
     app_id: u64,
     mount_point: String,
+    cancel_token: String,
     state: State<'_, SharedState>,
-    cancel_state: State<'_, EgsDownloadCancel>,
+    downloads: State<'_, Arc<Downloads>>,
 ) -> Result<(), String> {
     let tokens = tokens_from_state(&state)?;
     let game = game_from_state(app_id, &state)?;
 
-    let cancel = Arc::new(AtomicBool::new(false));
-    *cancel_state.0.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
+    let mut download = downloads.claim(&cancel_token)?;
+    download.reserve(&[&format!("{} (Epic)", game.title)])?;
     let busy = app.state::<crate::busy::LongTasks>().begin();
 
     std::thread::spawn(move || {
         let _busy = busy;
-        if let Err(e) = run_egs_download(&app, &tokens, &game, &mount_point, &cancel) {
+        if let Err(e) = run_egs_download(&app, &tokens, &game, &mount_point, &download.cancel) {
             // Same "cancellation isn't a failure" distinction
             // `gog_cmd::gog_download_game` already draws — the button that
             // requested it already told the user what's happening, this
             // just confirms it actually stopped.
-            if cancel.load(Ordering::Relaxed) {
+            if download.cancel.is_cancelled() {
                 let _ = app.emit("egs_download_cancelled", ());
             } else {
                 let _ = app.emit("egs_download_error", e);
@@ -281,16 +268,24 @@ fn run_egs_download(
     tokens: &EgsTokens,
     game: &EgsOwnedGame,
     mount_point: &str,
-    cancel: &AtomicBool,
+    cancel: &Cancel,
 ) -> Result<(), String> {
-    let access_token = refreshed_access_token(app, tokens)?;
-    let mirrors = egs_download::fetch_manifest_mirrors(
-        &access_token,
-        &game.namespace,
-        &game.catalog_item_id,
-        &game.app_name,
-    )?;
-    let manifest = egs_download::fetch_manifest(&mirrors)?;
+    // Off this thread, so Cancel answers before the first byte of the game
+    // too. Cancelled halfway, a refreshed token is still saved.
+    let (mirrors, manifest) = {
+        let (app, tokens, game) = (app.clone(), tokens.clone(), game.clone());
+        tatu_net::run(cancel, move || -> Result<_, String> {
+            let access_token = refreshed_access_token(&app, &tokens)?;
+            let mirrors = egs_download::fetch_manifest_mirrors(
+                &access_token,
+                &game.namespace,
+                &game.catalog_item_id,
+                &game.app_name,
+            )?;
+            let manifest = egs_download::fetch_manifest(&mirrors)?;
+            Ok((mirrors, manifest))
+        })??
+    };
 
     let _ = app.emit(
         "egs_download_started",
@@ -314,10 +309,7 @@ fn run_egs_download(
     // with no gap correlated live with the webview's renderer crashing
     // under memory pressure.
     let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
-    egs_download::download_game(&mirrors, &manifest, &dest_root, |file| {
-        if cancel.load(Ordering::Relaxed) {
-            return false;
-        }
+    egs_download::download_game(&mirrors, &manifest, &dest_root, cancel, |file| {
         done += 1;
         let is_last = done == total;
         if is_last || last_emit.elapsed() >= std::time::Duration::from_millis(200) {
@@ -327,7 +319,6 @@ fn run_egs_download(
                 serde_json::json!({ "current": done, "total": total, "path": file.filename }),
             );
         }
-        true
     })?;
 
     // EGS ships DRM-free once downloaded through a valid entitlement — no
