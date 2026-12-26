@@ -1,91 +1,71 @@
-name: Bug Report
-description: Report a bug or unexpected behavior
+# Tatu opens this form from "Reportar un problema" with some fields filled in
+# through the URL (src-tauri/src/issue_report.rs). Renaming this file or the
+# ids `description`, `environment` or `logs` breaks that link.
+name: Reportar un problema / Bug report
+description: Algo no anda como esperabas / Something doesn't work as expected
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug! Please fill out the sections below.
+        ¡Gracias por avisar! Podés escribir en español o en inglés. / You can write in Spanish or English.
 
-  - type: dropdown
-    id: component
-    attributes:
-      label: Component
-      description: Which part of Tatu is affected?
-      options:
-        - tracker (Tauri desktop app)
-        - bridge (Win32 worker under Wine)
-        - launcher (Steam compatibility tool)
-        - cheat-runtime (Linux ptrace backend)
-        - proto (Wire types)
-        - .CT import
-        - ci (Workflows, build scripts)
-        - documentation
-    validations:
-      required: true
+        **Este reporte es público.** No pegues claves, contraseñas, tokens ni datos personales. / **This report is public:** leave out keys, passwords, tokens and personal data.
 
   - type: textarea
     id: description
     attributes:
-      label: Bug Description
-      description: A clear description of what the bug is
-      placeholder: What happened? What did you expect to happen?
+      label: ¿Qué pasó? / What happened?
+      description: Qué estabas haciendo, qué esperabas y qué pasó.
     validations:
       required: true
 
   - type: textarea
     id: reproduction
     attributes:
-      label: Steps to Reproduce
-      description: How can we reproduce this issue?
+      label: Pasos para repetirlo / Steps to reproduce
+      description: Si te vuelve a pasar, contá cómo llegar.
       placeholder: |
-        1. Install tatu-launcher via install.sh
-        2. Enable game in launcher.toml
-        3. Launch from Steam
-        4. See error
-    validations:
-      required: true
+        1. Abrí la ficha de un juego
+        2. Toqué …
+        3. Apareció el error …
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: ¿En qué parte? / Where?
+      options:
+        - Biblioteca de Steam / Steam library
+        - Non-Steam
+        - GOG
+        - Epic Games
+        - Cartucho / Cartridge
+        - Launcher del cartucho / Cartridge launcher
+        - Ficha del juego (logros, cromos, arte) / Game details
+        - DRM
+        - Cheats
+        - Android (GameNative)
+        - PC (OptiScaler, DLSS)
+        - Actualizaciones / Updates
+        - Otra / Other
 
   - type: textarea
     id: environment
     attributes:
-      label: Environment
-      description: Please provide your environment details
-      value: |
-        - OS: [e.g., Bazzite F43, Ubuntu 24.04, Windows 11]
-        - Tatu version: [git SHA or release tag]
-        - Proton version (if bridge involved): [e.g., Proton - Experimental, GE-Proton9-25]
-        - Game (if applicable): [name + Steam appid]
+      label: Datos del equipo / Environment
+      description: Si abriste este formulario desde Tatu, ya viene completo.
+      placeholder: |
+        - Tatu: 0.23.0 (AppImage)
+        - Sistema: Bazzite 43
+        - Proton: GE-Proton9-25 (si aplica)
+        - Juego: nombre y appid (si aplica)
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: Relevant Logs
-      description: Paste any error messages or logs here (bridge logs land under `<prefix>/drive_c/users/Public/tatu-bridge*.log`)
+      label: Errores / Errors
+      description: El mensaje de error, si apareció alguno. También podés arrastrar una captura al primer cuadro.
       render: shell
-
-  - type: checkboxes
-    id: checklist
-    attributes:
-      label: Checklist
-      options:
-        - label: I have searched existing issues to ensure this is not a duplicate
-          required: true
-        - label: I have tested with the latest version
-          required: false
-        - label: I am willing to submit a PR to fix this issue
-          required: false
-
-  - type: markdown
-    attributes:
-      value: |
-        ---
-        **Want to contribute a fix?** Great! Please:
-        1. Wait for the issue to be triaged and assigned to you
-        2. Create a branch: `fix/issue-XX-short-description`
-        3. Submit a PR targeting `development`
-
-        See [CONTRIBUTING.md](https://github.com/lobinuxsoft/tatu/blob/development/CONTRIBUTING.md) for details.

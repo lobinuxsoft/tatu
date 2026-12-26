@@ -406,6 +406,15 @@
         </p>
       </div>
 
+      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Ayuda</h2>
+      <div style="margin-bottom:1.5rem;">
+        <button class="sync-btn" data-report-open>Reportar un problema</button>
+        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">
+          Arma el reporte con la versión, tu sistema y los últimos errores, y lo abre en GitHub para que lo revises
+          y lo publiques vos. Tatu no envía nada por su cuenta.
+        </p>
+      </div>
+
       <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Configuración de Steam</h2>
 
       <div style="margin-bottom:1.2rem;">
@@ -527,7 +536,7 @@
     </div>
   </div>
 
-  <footer><span id="footerStatePath"></span><span id="appVersion"></span></footer>
+  <footer><span id="footerStatePath"></span><span id="appVersion"></span> — <button class="report-link" data-report-open>Reportar un problema</button></footer>
 </div>
 
 <div class="global-loading hidden" id="globalLoading"><div class="spinner"></div><div class="global-loading-text">Cargando...</div></div>
@@ -540,6 +549,32 @@
     <p class="modal-hint">Los juegos de la colección elegida se agregarán al set de completados (no reemplaza los actuales). Solo cuentan los juegos presentes en tu librería sincronizada.</p>
     <div id="importList"><div class="loading"><div class="spinner"></div><br>Leyendo colecciones...</div></div>
     <div id="importResult"></div>
+  </div>
+</div>
+<div class="modal-overlay hidden" id="reportOverlay">
+  <div class="modal report-modal">
+    <div class="modal-header">
+      <h3>Reportar un problema</h3>
+      <button class="modal-close" id="reportClose">&times;</button>
+    </div>
+    <p class="modal-hint">
+      Se abre GitHub en tu navegador con este texto cargado. Ahí lo podés cambiar, y recién se publica cuando lo
+      enviás vos (hace falta una cuenta de GitHub). El reporte es público: si ves algo que no querés contar, borralo.
+    </p>
+    <label for="reportDescription">¿Qué pasó?</label>
+    <textarea id="reportDescription" class="search" rows="5" maxlength="2000" placeholder="Qué estabas haciendo, qué esperabas y qué pasó."></textarea>
+    <label for="reportEnvironment">Datos de tu equipo</label>
+    <textarea id="reportEnvironment" class="search report-data" rows="4" spellcheck="false"></textarea>
+    <div id="reportErrorsBox" hidden>
+      <label for="reportErrors">Últimos errores de Tatu</label>
+      <textarea id="reportErrors" class="search report-data" rows="5" spellcheck="false"></textarea>
+    </div>
+    <p class="modal-hint">Tatu tapa tus claves, cuentas, Steam ID, usuario y carpeta personal antes de abrir GitHub.</p>
+    <div class="cartridge-actions">
+      <button class="cartridge-btn" id="reportSend">Abrir en GitHub</button>
+      <button class="cartridge-btn-secondary" id="reportSeeOpen">Ver reportes abiertos</button>
+    </div>
+    <p class="report-msg" id="reportMsg" role="status"></p>
   </div>
 </div>
 <script type="module" src="app.js"></script>
