@@ -8,7 +8,7 @@ import { esc } from "../utils.js";
 // name can pick the wrong game, so nothing is stored until the user has
 // looked at it and pressed "Guardar datos".
 
-export function hltbTagsHtml(hltb) {
+function hltbTagsHtml(hltb) {
   if (!hltb) return "";
   let html = "";
   if (hltb.main_hours > 0) html += `<span class="tag tag-genre">\u{1F552} Historia: ${hltb.main_hours}h</span>`;

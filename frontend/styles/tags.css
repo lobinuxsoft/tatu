@@ -6,14 +6,9 @@
 .tag-genre { background: var(--bg-3); color: var(--fg-dim); border: 1px solid var(--border); }
 .tag-ach { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border); }
 .tag-cards { background: var(--warning-bg); color: var(--warning); border: 1px solid var(--warning-border); }
-.tag-cartridge { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-strong); }
-.tag-size { background: var(--info-bg); color: var(--info); border: 1px solid var(--info-border); }
-.tag-size-estimate { background: var(--bg-2); color: var(--fg-dim); border: 1px dashed var(--border-muted); }
 .tag-drm-free { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border); }
 .tag-drm-steam { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-strong); }
 .tag-drm-third { background: var(--danger-bg-strong); color: var(--danger); border: 1px solid var(--danger-border); }
 .tag-drm-unknown { background: var(--bg-3); color: var(--fg-dim); border: 1px solid var(--border); }
-.drm-inline { font-family: var(--font-display); margin-left: 0.5rem; vertical-align: middle; font-size: 0.6rem; letter-spacing: var(--display-tracking); text-transform: var(--display-transform); }
-.mini-ach-bar { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.65rem; color: var(--fg-dim); }
 .mini-ach-track { width: 60px; height: 8px; background: var(--bg-3); border-radius: var(--r-sm); overflow: hidden; display: inline-block; border: 1px solid var(--border); }
 .mini-ach-fill { height: 100%; background: linear-gradient(90deg, var(--success-border), var(--success-strong)); border-radius: var(--r-sm); display: block; min-width: 2px; }

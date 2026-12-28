@@ -8,7 +8,8 @@ export const ONLY = {
   favorite: { label: "Favoritos de Steam", test: e => e.favorite },
   cartridge: { label: "En un cartucho", test: e => e.cartridge },
   cards: { label: "Con cromos", test: e => e.cards },
-  unplayed: { label: "Sin empezar", test: e => !e.hours && !e.done },
+  // Only where hours are known: GOG and Epic don't tell them.
+  unplayed: { label: "Sin empezar", test: e => e.hours === 0 && !e.done },
 };
 export const LENGTH = {
   short: { label: "Hasta 5 h", max: 5 },
@@ -43,6 +44,8 @@ export const ORDERS = {
 };
 
 export const elsewhere = e => e.drm?.preservability?.kind || "unknown";
+
+export const inStore = e => !state.view.store || e.source === state.view.store;
 
 // The part of the library being looked at. Tools, demos and multiplayer
 // clients aren't games to finish: they only count when asked for.

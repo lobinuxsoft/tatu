@@ -1,7 +1,7 @@
 import { invoke } from "../tauri.js";
 import { state } from "../state.js";
 import { esc } from "../utils.js";
-import { renderSteam } from "../render/steam.js";
+import { renderLibrary } from "../library/library.js";
 
 export async function openImportModal() {
   const overlay = document.getElementById("importOverlay");
@@ -38,7 +38,7 @@ export async function openImportModal() {
         const [matched, unknown] = await invoke("import_completed_from_collection", { collectionName: name });
         const data = await invoke("get_state");
         state.completed = new Set(data.completed || []);
-        renderSteam();
+        renderLibrary();
         const msg = `\u2713 ${matched} juegos marcados como completados desde "${esc(name)}".`
           + (unknown > 0 ? ` ${unknown} juegos de la colección no están en tu librería (ocultos o removidos).` : "");
         result.innerHTML = `<div class="import-result import-result-ok">${msg}</div>`;

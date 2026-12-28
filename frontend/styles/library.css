@@ -15,8 +15,11 @@
 .lib-filters label { display: flex; align-items: center; gap: 0.5rem; min-height: 1.8rem; font-family: inherit; font-weight: 400; font-size: 0.85rem; text-transform: none; letter-spacing: normal; color: var(--fg); cursor: pointer; }
 .lib-filters input { width: 16px; height: 16px; flex: none; accent-color: var(--success-strong); cursor: pointer; }
 .lib-filters .cnt { color: var(--fg-dim); font-size: 0.78rem; }
-.chip { padding: 0.25rem 0.8rem; background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.lib-stores { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; flex: 1; }
+.chip { padding: 0.25rem 0.8rem; background: none; border: 1px solid var(--border-muted); border-radius: 999px; color: var(--fg-dim); font: inherit; font-size: 0.82rem; cursor: pointer; }
 .chip:hover { background: var(--bg-hover); }
+.chip.is-on, .chip[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+.chip .cnt { opacity: 0.8; font-size: 0.75rem; }
 .lib-progress { font-size: 0.85rem; color: var(--fg-dim); }
 .lib-progress strong { font-family: var(--font-display); font-size: 1.1rem; color: var(--fg); }
 .lib-progress .job-bar { background: var(--success-strong); }

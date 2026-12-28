@@ -36,7 +36,7 @@ export function renderNonSteamDetail(game) {
     `<div id="dpNsPreview"></div>`;
 
   document.getElementById("detailContent").innerHTML =
-    detailHeaderShell(game.name, `<span>Non-Steam</span>`, headerImg("")) +
+    detailHeaderShell(game.name, `<span>Acceso directo</span>`, headerImg("")) +
     detailTabsShell([
       { key: "info", label: "Resumen", initialHtml: infoHtml },
       { key: "arte", label: "Arte", initialHtml: artworkTabHtml() },

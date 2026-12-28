@@ -1,17 +1,15 @@
 import { invoke, getVersion, listen } from "./js/tauri.js";
 import { state } from "./js/state.js";
-import { esc, fold } from "./js/utils.js";
+import { esc } from "./js/utils.js";
 import { installLetters } from "./js/library/list.js";
 import { installLibraryTools } from "./js/library/tools.js";
-import { renderSteam } from "./js/render/steam.js";
-import { renderNonSteam } from "./js/render/nonsteam.js";
-import { renderGog } from "./js/render/gog.js";
-import { renderEgs } from "./js/render/egs.js";
+import { STORES } from "./js/library/entries.js";
+import { renderLibrary } from "./js/library/library.js";
 import { installExternalLinks } from "./js/links.js";
 import { closeImportModal } from "./js/modals/import.js";
 import { installReport } from "./js/modals/report.js";
 import { installModalA11y, installRowKeys } from "./js/modals/a11y.js";
-import { refreshCartridges, refreshInstalled, renderSubtitle, syncSteam } from "./js/actions.js";
+import { refreshCartridges, refreshInstalled, syncSteam } from "./js/actions.js";
 import { installJobBar } from "./js/job.js";
 import { installRefreshMenu } from "./js/refresh_menu.js";
 import { saveCompleted, onCompletedElsewhere } from "./js/completed.js";
@@ -62,11 +60,7 @@ async function init() {
     }
 
     state.loaded = true;
-    renderSubtitle();
-    renderSteam();
-    renderNonSteam();
-    renderGog();
-    renderEgs();
+    renderLibrary();
     if (!state.G.length && state.hasConfig) syncSteam();
   } catch (e) {
     document.getElementById("content").innerHTML = '<div class="loading" style="color:var(--danger)">No pude leer tu biblioteca: ' + esc(e) + '</div>';
@@ -111,127 +105,40 @@ document.getElementById("importOverlay").addEventListener("click", e => {
 });
 
 // --- Library tools ---
-// "Instalados" is one choice for the Steam/GOG/EGS tabs.
-function renderStores() {
-  renderSteam();
-  renderGog();
-  renderEgs();
-}
-installLibraryTools({ render: renderStores, look: { installed: refreshInstalled, cartridge: refreshCartridges } });
+installLibraryTools({ render: renderLibrary, look: { installed: refreshInstalled, cartridge: refreshCartridges } });
 installLetters(document.getElementById("content"));
-document.querySelectorAll(".inst-row").forEach(row => row.addEventListener("click", async e => {
-  if (!e.target.closest(".sbtn")) return;
-  const { only } = state.view;
-  if (!only.delete("installed")) {
-    only.add("installed");
-    await refreshInstalled();
-  }
-  renderStores();
-}));
 
 // --- Completed checkboxes ---
-// Keyed by the row checkbox's `data-list`.
-const COMPLETED = {
-  steam: { source: "steam", set: "completed", render: renderSteam },
-  nonsteam: { source: "non_steam", set: "completedNS", render: renderNonSteam },
-  gog: { source: "gog", set: "completedGog", render: renderGog },
-  egs: { source: "egs", set: "completedEgs", render: renderEgs },
-};
-function showCompleted({ set, render }, id, done) {
-  if (done) state[set].add(id); else state[set].delete(id);
+function showCompleted(source, id, done) {
+  const set = state[STORES[source].done];
+  if (done) set.add(id); else set.delete(id);
   // The list is rebuilt: the keyboard stays on the box it just ticked.
   const at = document.activeElement?.dataset;
-  render();
-  if (at?.id && at.list) document.querySelector(`input[data-id="${at.id}"][data-list="${at.list}"]`)?.focus();
+  renderLibrary();
+  if (at?.id && at.source) document.querySelector(`input[data-id="${at.id}"][data-source="${at.source}"]`)?.focus();
 }
 document.addEventListener("change", async e => {
-  const list = e.target.type === "checkbox" && e.target.dataset.id && COMPLETED[e.target.dataset.list];
-  if (!list) return;
-  const id = parseInt(e.target.dataset.id, 10);
+  const { id: rawId, source } = e.target.dataset;
+  if (!rawId || !STORES[source]) return;
+  const id = parseInt(rawId, 10);
   const done = e.target.checked;
-  showCompleted(list, id, done);
+  showCompleted(source, id, done);
   try {
-    await saveCompleted(list.source, id, done);
+    await saveCompleted(source, id, done);
   } catch (_) {
-    showCompleted(list, id, !done);
+    showCompleted(source, id, !done);
   }
 });
-onCompletedElsewhere(({ source, id, done }) => {
-  const list = Object.values(COMPLETED).find(l => l.source === source);
-  if (list) showCompleted(list, id, done);
-});
+onCompletedElsewhere(({ source, id, done }) => showCompleted(source, id, done));
 
-// --- Search + letter nav + row click ---
-document.getElementById("gogSearch").addEventListener("input", e => {
-  state.gogQ = fold(e.target.value).trim();
-  renderGog();
-});
-document.getElementById("lNavGog").addEventListener("click", e => {
-  if (e.target.tagName === "A") {
-    e.preventDefault();
-    const t = document.querySelector(e.target.getAttribute("href"));
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-});
-document.getElementById("egsSearch").addEventListener("input", e => {
-  state.egsQ = fold(e.target.value).trim();
-  renderEgs();
-});
-document.getElementById("lNavEgs").addEventListener("click", e => {
-  if (e.target.tagName === "A") {
-    e.preventDefault();
-    const t = document.querySelector(e.target.getAttribute("href"));
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-});
+// #187: a game opens in its own window, so it can be moved, resized past this
+// window's bounds, and left open beside the list. `source` tells the backend
+// which library to look the id up in: the stores share no namespace.
 document.getElementById("content").addEventListener("click", e => {
   if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='steam']");
-  if (!cb) return;
-  // #187: the detail view is its own window, so it can be moved, resized past
-  // this window's bounds, and left open beside the list.
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "steam" })
-    .catch(e => console.error("open_detail_window failed", e));
-});
-
-// #243: same detail-window mechanism as Steam above, distinct `source` so
-// the backend looks the id up in gog_library instead of games/non_steam —
-// a GOG product id and a Steam appid share no namespace.
-document.getElementById("gogContent").addEventListener("click", e => {
-  if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='gog']");
-  if (!cb) return;
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "gog" })
-    .catch(e => console.error("open_detail_window failed", e));
-});
-
-// Same detail-window mechanism as Steam/GOG above (#343) — an EGS id is
-// derived (sha256 of catalogItemId, see egs_account::mod.rs), not a real
-// Epic identifier, but it shares the same u64 app-id space as everything
-// else here, so it still needs its own `source` to disambiguate lookups.
-document.getElementById("egsContent").addEventListener("click", e => {
-  if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='egs']");
-  if (!cb) return;
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "egs" })
-    .catch(e => console.error("open_detail_window failed", e));
-});
-
-// Same detail-window mechanism as Steam/GOG above (#328) — the SteamAppID
-// field + cartridge-copy button live inside it now, not on the row.
-document.getElementById("nsContent").addEventListener("click", e => {
-  if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='nonsteam']");
-  if (!cb) return;
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "non_steam" })
+  const box = e.target.closest("tr")?.querySelector("input[data-id]");
+  if (!box) return;
+  invoke("open_detail_window", { appId: parseInt(box.dataset.id, 10), source: box.dataset.source })
     .catch(e => console.error("open_detail_window failed", e));
 });
 
@@ -265,9 +172,7 @@ async function refreshLibrary() {
     state.EGS = data.egs_library || [];
     state.egsDrmCache = data.egs_drm_cache || {};
     state.NS = data.non_steam || [];
-    renderSteam();
-    renderEgs();
-    renderNonSteam();
+    renderLibrary();
   } catch (_) {
     // A failed refresh just means the list is a sync behind; not worth a toast.
   } finally {

@@ -11,7 +11,7 @@
 </head>
 <body>
 <div class="container">
-  <header>
+  <header class="topbar">
     <h1 class="brand">
       <svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 366 100" role="img" aria-label="Tatu">
       <defs><clipPath id="tatuLogoClip"><path clip-rule="evenodd" d="M6,0L78,0L84,6L84,17.6L55,17.6L55,94L49,100L35,100L29,94L29,17.6L0,17.6L0,6ZM118,0L154,0L178,92L178,100L153,100L147,61.8L125,61.8L119,100L94,100L94,92ZM123,29.4L128,38.2L144,38.2L149,29.4L144,20.6L128,20.6ZM194,0L266,0L272,6L272,17.6L243,17.6L243,94L237,100L223,100L217,94L217,17.6L188,17.6L188,6ZM282,0L308,0L308,70.4L317,79.4L331,79.4L340,70.4L340,0L366,0L366,78L344,100L304,100L282,78Z"/></clipPath></defs>
@@ -24,7 +24,20 @@
       </g>
       </svg>
     </h1>
-    <p class="subtitle" id="subtitle">Cargando...</p>
+    <div class="tabs" role="tablist" aria-label="Secciones">
+      <button type="button" role="tab" class="tab active" id="tab-library" aria-controls="panel-library" aria-selected="true" data-tab="library">Biblioteca</button>
+      <button type="button" role="tab" class="tab" id="tab-cartridge" aria-controls="panel-cartridge" aria-selected="false" tabindex="-1" data-tab="cartridge">Cartucho</button>
+      <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-tab="settings">Ajustes</button>
+      <button type="button" role="tab" class="tab" id="tab-help" aria-controls="panel-help" aria-selected="false" tabindex="-1" data-tab="help">Ayuda</button>
+    </div>
+    <div class="menu-wrap">
+      <button type="button" class="sync-btn" id="refreshBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="refreshMenu">Actualizar ▾</button>
+      <div class="menu" id="refreshMenu" role="menu" aria-labelledby="refreshBtn" hidden>
+        <button type="button" role="menuitem" tabindex="-1" data-refresh="all">Actualizar todo<small>Tus tiendas, qué está instalado, tamaños y cartuchos conectados</small></button>
+        <button type="button" role="menuitem" tabindex="-1" data-refresh="missing">Buscar datos que faltan<small>Géneros, estudios y si andan en otra PC. Más o menos 1 segundo por juego</small></button>
+        <button type="button" role="menuitem" tabindex="-1" data-refresh="import">Traer terminados de Steam…<small>Marca los juegos de una colección tuya, como TERMINADOS</small></button>
+      </div>
+    </div>
   </header>
 
   <div class="update-banner" id="updateBanner" role="status" hidden>
@@ -42,41 +55,22 @@
     <div class="update-error" id="updateError"></div>
   </div>
 
-  <div class="topbar">
-    <div class="tabs" role="tablist" aria-label="Secciones">
-      <button type="button" role="tab" class="tab active" id="tab-steam" aria-controls="panel-steam" aria-selected="true" data-tab="steam">Steam <span class="tab-count" id="tabSteamCount"></span></button>
-      <button type="button" role="tab" class="tab" id="tab-nonsteam" aria-controls="panel-nonsteam" aria-selected="false" tabindex="-1" data-tab="nonsteam">Non-Steam <span class="tab-count" id="tabNonsteamCount"></span></button>
-      <button type="button" role="tab" class="tab" id="tab-gog" aria-controls="panel-gog" aria-selected="false" tabindex="-1" data-tab="gog">GOG <span class="tab-count" id="tabGogCount"></span></button>
-      <button type="button" role="tab" class="tab" id="tab-egs" aria-controls="panel-egs" aria-selected="false" tabindex="-1" data-tab="egs">Epic Games <span class="tab-count" id="tabEgsCount"></span></button>
-      <button type="button" role="tab" class="tab" id="tab-cartridge" aria-controls="panel-cartridge" aria-selected="false" tabindex="-1" data-tab="cartridge">Cartucho</button>
-      <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-tab="settings">Ajustes</button>
-      <button type="button" role="tab" class="tab" id="tab-help" aria-controls="panel-help" aria-selected="false" tabindex="-1" data-tab="help">Ayuda</button>
-    </div>
-    <div class="menu-wrap">
-      <button type="button" class="sync-btn" id="refreshBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="refreshMenu">Actualizar ▾</button>
-      <div class="menu" id="refreshMenu" role="menu" aria-labelledby="refreshBtn" hidden>
-        <button type="button" role="menuitem" tabindex="-1" data-refresh="all">Actualizar todo<small>Tus tiendas, qué está instalado, tamaños y cartuchos conectados</small></button>
-        <button type="button" role="menuitem" tabindex="-1" data-refresh="missing">Buscar datos que faltan<small>Géneros, estudios y si andan en otra PC. Más o menos 1 segundo por juego</small></button>
-        <button type="button" role="menuitem" tabindex="-1" data-refresh="import">Traer terminados de Steam…<small>Marca los juegos de una colección tuya, como TERMINADOS</small></button>
-      </div>
-    </div>
-  </div>
-
   <div class="job" id="job" hidden>
     <span id="jobText" role="status"></span>
     <span class="job-track" id="jobTrack" hidden><span class="job-bar" id="jobBar"></span></span>
     <button type="button" class="job-close" id="jobClose" aria-label="Cerrar aviso" hidden>&times;</button>
   </div>
 
-  <!-- STEAM TAB -->
-  <div class="tab-panel active" role="tabpanel" aria-labelledby="tab-steam" id="panel-steam">
+  <!-- LIBRARY TAB -->
+  <div class="tab-panel active" role="tabpanel" aria-labelledby="tab-library" id="panel-library">
     <div class="lib-tools">
       <div class="lib-row">
-        <input type="text" class="search" id="search" aria-label="Buscar en la biblioteca" placeholder="Buscar juego, género o estudio" autocomplete="off">
+        <input type="text" class="search" id="search" aria-label="Buscar en la biblioteca" placeholder="Buscar juego, género o estudio en todas tus tiendas" autocomplete="off">
         <button type="button" class="lib-btn" id="filterBtn" aria-expanded="false" aria-controls="filterPanel">Filtros</button>
         <select class="lib-btn" id="order" aria-label="Ordenar"></select>
       </div>
       <div class="lib-row">
+        <div class="lib-stores" id="storeChips" role="group" aria-label="Tienda"></div>
         <div class="lib-switch" id="statusSwitch" role="group" aria-label="Estado">
           <button type="button" data-status="all" aria-pressed="true">Todos</button>
           <button type="button" data-status="pending" aria-pressed="false">Pendientes</button>
@@ -93,48 +87,6 @@
       </div>
     </div>
     <div id="content"><div class="loading"><div class="spinner"></div><br>Cargando tu biblioteca...</div></div>
-  </div>
-
-  <!-- NON-STEAM TAB -->
-  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-nonsteam" id="panel-nonsteam">
-    <div class="stats">
-      <div class="stat"><div class="stat-value c1" id="nsComp">0</div><div class="stat-label">Completados</div></div>
-      <div class="stat"><div class="stat-value c2" id="nsPend">0</div><div class="stat-label">Pendientes</div></div>
-    </div>
-    <div class="progress-wrap"><div class="progress-bar" id="nspBar"></div><div class="progress-text" id="nspText">0%</div></div>
-    <div id="nsContent"></div>
-  </div>
-
-  <!-- GOG TAB -->
-  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-gog" id="panel-gog">
-    <div class="stats">
-      <div class="stat"><div class="stat-value c1" id="gogComp">0</div><div class="stat-label">Completados</div></div>
-      <div class="stat"><div class="stat-value c2" id="gogPend">0</div><div class="stat-label">Pendientes</div></div>
-    </div>
-    <div class="progress-wrap"><div class="progress-bar" id="gogpBar"></div><div class="progress-text" id="gogpText">0%</div></div>
-    <div class="controls"><input type="text" class="search" id="gogSearch" placeholder="Buscar juego, género, developer o publisher..." autocomplete="off"></div>
-    <div class="filter-section inst-row">
-      <span class="filter-label">Instalación:</span>
-      <button class="sbtn" data-inst="gog" title="Solo los juegos instalados ahora mismo en esta PC">&#128187; Solo instalados <span class="cnt"></span></button>
-    </div>
-    <div class="letter-nav" id="lNavGog"></div>
-    <div id="gogContent"></div>
-  </div>
-
-  <!-- EGS TAB -->
-  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-egs" id="panel-egs">
-    <div class="stats">
-      <div class="stat"><div class="stat-value c1" id="egsComp">0</div><div class="stat-label">Completados</div></div>
-      <div class="stat"><div class="stat-value c2" id="egsPend">0</div><div class="stat-label">Pendientes</div></div>
-    </div>
-    <div class="progress-wrap"><div class="progress-bar" id="egspBar"></div><div class="progress-text" id="egspText">0%</div></div>
-    <div class="controls"><input type="text" class="search" id="egsSearch" placeholder="Buscar juego o developer..." autocomplete="off"></div>
-    <div class="filter-section inst-row">
-      <span class="filter-label">Instalación:</span>
-      <button class="sbtn" data-inst="egs" title="Solo los juegos instalados ahora mismo en esta PC">&#128187; Solo instalados <span class="cnt"></span></button>
-    </div>
-    <div class="letter-nav" id="lNavEgs"></div>
-    <div id="egsContent"></div>
   </div>
 
   <!-- CARTRIDGE TAB -->
