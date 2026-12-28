@@ -22,6 +22,13 @@
 .cartridge-btn-secondary { background: transparent; color: var(--fg-dim); border: 1px solid var(--border); padding: 0.35rem 0.8rem; border-radius: var(--r); font-size: 0.72rem; cursor: pointer; transition: color var(--t-fast), border-color var(--t-fast); }
 .cartridge-btn-secondary:hover:not(:disabled) { color: var(--fg); border-color: var(--accent); }
 .cartridge-btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+.cartridge-btn-danger { background: var(--danger); color: var(--bg); border: 1px solid var(--danger); padding: 0.35rem 0.8rem; border-radius: var(--r); font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: opacity var(--t-fast); }
+.cartridge-btn-danger:hover:not(:disabled) { opacity: 0.85; }
+.cartridge-btn-danger:disabled { background: transparent; color: var(--fg-dim); border-color: var(--border); opacity: 0.6; cursor: not-allowed; }
+.cartridge-btn-danger-quiet { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); padding: 0.35rem 0.8rem; border-radius: var(--r); font-size: 0.72rem; cursor: pointer; transition: background var(--t-fast); }
+.cartridge-btn-danger-quiet:hover:not(:disabled) { background: var(--danger-bg); }
+.cartridge-btn-danger-quiet:disabled { opacity: 0.5; cursor: not-allowed; }
+.cartridge-confirm { display: flex; align-items: center; font-family: inherit; font-weight: 500; text-transform: none; letter-spacing: normal; color: var(--fg); font-size: 0.82rem; cursor: pointer; }
 .cartridge-actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
 .cartridge-reorder-btns { display: flex; gap: 0.2rem; margin-left: 0.5rem; }
 .cartridge-btn-icon { background: transparent; color: var(--fg-dim); border: 1px solid var(--border); border-radius: var(--r-sm); width: 1.6rem; height: 1.6rem; font-size: 0.7rem; line-height: 1; cursor: pointer; transition: color var(--t-fast), border-color var(--t-fast); }
@@ -44,6 +51,7 @@
 .cartridge-usage-swatch.is-free { border: 1px solid var(--border); }
 .drive-tag { font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: var(--r-sm); }
 .drive-tag-ready { background: var(--success-bg-soft); color: var(--success); }
+.drive-tag-foreign { background: var(--warning-bg); color: var(--warning); }
 .drive-tag-blank { background: var(--bg-2); color: var(--fg-dim); }
 
 /* Art picker (#328, ported UX from capydeploy hub's ArtworkSelector) — its

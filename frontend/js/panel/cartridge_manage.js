@@ -1,6 +1,7 @@
 import { invoke } from "../tauri.js";
 import { cancelScope } from "../downloads.js";
 import { esc, formatBytes } from "../utils.js";
+import { driveTag } from "../modals/drive_tag.js";
 import { renderFormatConfirm } from "../modals/format_cartridge.js";
 
 // Short labels for the same Preservability kinds the Steam tab's filter
@@ -47,21 +48,26 @@ async function showDriveList() {
       return;
     }
 
-    let html = `<div class="cartridge-guide">Elegí un disco — los ya armados abren su gestión, el resto se puede formatear como cartucho nuevo:</div>`;
+    let html = `<div class="cartridge-guide">Elegí un disco. Los cartuchos se abren para manejarlos; con el resto podés armar uno nuevo, borrando lo que tengan.</div>`;
     for (const { drive, isCartridge } of withStatus) {
+      // A cartridge can still be looked at read-only; anything else could
+      // only be formatted, which the backend refuses on a read-only drive.
+      const disabled = drive.read_only && !isCartridge ? " disabled" : "";
       html +=
-        `<div class="collection-row" data-id="${esc(drive.id)}">` +
+        `<div class="collection-row${disabled}" data-id="${esc(drive.id)}">` +
         `<span class="collection-name">${esc(drive.label || "Sin nombre")}</span>` +
-        `<span class="collection-count">${formatBytes(drive.total_bytes)}${isCartridge ? " · Cartucho" : " · Sin formatear"}</span></div>`;
+        `<span class="collection-count">${formatBytes(drive.total_bytes)} ${driveTag(drive, isCartridge)}</span></div>`;
     }
     el.innerHTML = html;
     el.onclick = e => {
       const row = e.target.closest(".collection-row");
-      if (!row) return;
+      if (!row || row.classList.contains("disabled")) return;
       const picked = withStatus.find(d => d.drive.id === row.dataset.id);
       if (!picked) return;
       if (picked.isCartridge) {
         showCartridge(picked.drive);
+      } else if (!picked.drive.mount_point) {
+        openUnmounted(picked.drive);
       } else {
         showFormatConfirm(picked.drive);
       }
@@ -71,10 +77,31 @@ async function showDriveList() {
   }
 }
 
-function showFormatConfirm(drive) {
+// An unmounted drive can't be told apart from a finished cartridge, so it is
+// mounted and checked before offering to wipe it. One that won't mount (no
+// filesystem yet, or a damaged one) can still be formatted.
+async function openUnmounted(drive) {
+  body().innerHTML = `<div class="loading"><div class="spinner"></div><br>Montando disco...</div>`;
+  try {
+    const mountPoint = await invoke("mount_cartridge", { device: drive.id });
+    const mounted = { ...drive, mount_point: mountPoint };
+    if (await invoke("has_cartridge_structure", { mountPoint })) {
+      showCartridge(mounted);
+    } else {
+      showFormatConfirm(mounted);
+    }
+  } catch {
+    showFormatConfirm(drive, {
+      contents: "No pude leer este disco, así que no sé qué tiene. Si puede haber algo tuyo, revisalo antes de seguir.",
+    });
+  }
+}
+
+function showFormatConfirm(drive, { contents, onCancel = () => showDriveList() } = {}) {
   const el = body();
   renderFormatConfirm(el, drive, {
-    onCancel: () => showDriveList(),
+    contents,
+    onCancel,
     onSuccess: fresh => showCartridge(fresh),
     onError: msg => {
       el.innerHTML =
@@ -194,14 +221,20 @@ function renderCartridge(drive, apps, usage) {
     // Reachable even though this drive is already a cartridge (#232) — the
     // only way to wipe and redo one before this was unplugging it and
     // re-triggering the per-game install flow from scratch.
-    `<button class="cartridge-btn-secondary" id="cartReformatBtn">Reformatear</button>` +
+    `<button class="cartridge-btn-danger-quiet" id="cartReformatBtn">Borrar y volver a armar…</button>` +
     `<button class="cartridge-btn-secondary" id="cartRemoveBtn" disabled>Quitar seleccionados</button>` +
     `<button class="cartridge-btn" id="cartPrepareBtn">Preparar launcher</button>` +
     `</div>` +
     `<div id="cartPrepareResult"></div>`;
 
   document.getElementById("cartManageBack").onclick = () => showDriveList();
-  document.getElementById("cartReformatBtn").onclick = () => showFormatConfirm(drive);
+  document.getElementById("cartReformatBtn").onclick = () =>
+    showFormatConfirm(drive, {
+      contents: apps.length
+        ? `Este cartucho tiene ${apps.length} juego(s): se borran, y también las partidas que estén guardadas en el disco.`
+        : "Este cartucho todavía no tiene juegos.",
+      onCancel: () => showCartridge(drive),
+    });
   document.getElementById("cartPrepareBtn").onclick = () =>
     prepareLauncher(drive, apps, document.getElementById("cartIncludeTrailers").checked);
 
@@ -307,6 +340,13 @@ async function prepareLauncher(drive, apps, includeTrailers) {
   const checkbox = document.getElementById("cartIncludeTrailers");
   const backBtn = document.getElementById("cartManageBack");
   const prepareBtn = document.getElementById("cartPrepareBtn");
+  // Wiping the drive or deleting games while files are being copied to it.
+  const reformatBtn = document.getElementById("cartReformatBtn");
+  const appRows = document.getElementById("cartAppRows");
+  const removeBtn = document.getElementById("cartRemoveBtn");
+  reformatBtn.disabled = true;
+  appRows.inert = true;
+  removeBtn.disabled = true;
   checkbox.disabled = true;
   backBtn.disabled = true;
   prepareBtn.disabled = true;
@@ -465,5 +505,8 @@ async function prepareLauncher(drive, apps, includeTrailers) {
     checkbox.disabled = false;
     backBtn.disabled = false;
     prepareBtn.disabled = false;
+    reformatBtn.disabled = false;
+    appRows.inert = false;
+    removeBtn.disabled = !appRows.querySelector("[data-remove-pick]:checked");
   }
 }
