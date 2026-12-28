@@ -5,7 +5,17 @@ import { renderSteam } from "../render/steam.js";
 import { renderEgs } from "../render/egs.js";
 import { emit } from "../tauri.js";
 import { DRM_UNAVAILABLE_SOURCE, renderPortability } from "./drm_view.js";
-import { answerBlock, headerImg, infoRow, setFigure, setTabCount, tagsRow } from "./detail_template.js";
+import {
+  answerBlock,
+  detailTab,
+  detailTabPanel,
+  headerImg,
+  infoRow,
+  loadingPlaceholder,
+  setFigure,
+  setTabCount,
+  tagsRow,
+} from "./detail_template.js";
 
 
 const PORTABLE = "¿Lo puedo jugar en otra PC?";
@@ -58,20 +68,12 @@ export async function loadGameDetails(gameId) {
 
     // Dynamically add Cromos tab if details reveal has_cards and tab doesn't exist yet.
     if (g.has_cards && !document.getElementById("dpCromos")) {
-      const tabsEl = document.querySelector(".detail-tabs");
-      if (tabsEl) {
-        const tab = document.createElement("div");
-        tab.className = "detail-tab";
-        tab.dataset.dp = "cromos";
-        tab.innerHTML = `Cromos<span class="detail-tab-count"></span>`;
-        // Before any right-aligned tab (Gráficos, Android), not after it.
-        tabsEl.insertBefore(tab, tabsEl.querySelector(".detail-tab-right"));
-      }
-      const panel = document.createElement("div");
-      panel.className = "detail-tab-panel";
-      panel.id = "dpCromos";
-      panel.innerHTML = `<div class="loading"><div class="spinner"></div><br>Cargando cromos...</div>`;
-      document.getElementById("detailContent").appendChild(panel);
+      // Before any right-aligned tab (Gráficos, Android), not after it.
+      document.querySelector(".detail-tab-right")?.insertAdjacentHTML("beforebegin", detailTab("cromos", "Cromos"));
+      document.getElementById("detailContent").insertAdjacentHTML(
+        "beforeend",
+        detailTabPanel("cromos", loadingPlaceholder("Cargando cromos...")),
+      );
       loadCards(gameId);
     }
   } catch (e) {

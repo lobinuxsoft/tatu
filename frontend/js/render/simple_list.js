@@ -50,7 +50,7 @@ export function renderSimpleGameList({
     const tags = tagList.length || extraTags
       ? `<div class="tags">${tagList.map(t => `<span class="tag tag-genre">${esc(t)}</span>`).join("")}${extraTags}</div>`
       : "";
-    rows += `<tr class="${chk ? "done" : ""}"><td><input type="checkbox" data-id="${g.id}" data-list="${listKey}" ${chk ? "checked" : ""}></td><td><div class="game-cell"><span class="gn">${img}${esc(g.name)}</span>${sub}${tags}</div></td><td>${right}</td></tr>`;
+    rows += `<tr class="${chk ? "done" : ""}"><td><input type="checkbox" data-id="${g.id}" data-list="${listKey}" aria-label="Terminado: ${esc(g.name)}" ${chk ? "checked" : ""}></td><td><div class="game-cell"><button type="button" class="gn">${img}${esc(g.name)}</button>${sub}${tags}</div></td><td>${right}</td></tr>`;
   });
 
   const total = items.length;

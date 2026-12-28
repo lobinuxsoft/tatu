@@ -1,5 +1,6 @@
 import { invoke } from "../tauri.js";
 import { esc } from "../utils.js";
+import { installTabKeys, selectTab } from "../tabs.js";
 
 // Manual SteamGridDB art picker (#328) — ported UX from capydeploy hub's
 // own `ArtworkSelector.svelte` (same author, same API, deliberately the
@@ -94,6 +95,13 @@ function toggleHtml(id, label, checked = true) {
 // "which ones did I pick" was off-screen at the bottom of a very long page.
 // The grid itself scrolls in its own fixed-height box instead of growing
 // the whole tab; the picks and the buttons for them never move.
+function artTabHtml(key, label, on) {
+  return (
+    `<button type="button" role="tab" class="art-tab${on ? " active" : ""}" aria-selected="${on}" ` +
+    `tabindex="${on ? 0 : -1}" data-art="${key}">${esc(label)}</button>`
+  );
+}
+
 export function artworkTabHtml() {
   return (
     `<div class="art-search-row">` +
@@ -107,8 +115,8 @@ export function artworkTabHtml() {
     `<button class="cartridge-btn" id="artworkSave">Guardar</button>` +
     `</div>` +
     `<div class="art-tabs-row">` +
-    `<div class="art-tabs" id="artworkTabs">` +
-    Object.entries(TABS).map(([key, t]) => `<div class="art-tab${key === "capsule" ? " active" : ""}" data-art="${key}">${esc(t.label)}</div>`).join("") +
+    `<div class="art-tabs" id="artworkTabs" role="tablist" aria-label="Tipo de arte">` +
+    Object.entries(TABS).map(([key, t]) => artTabHtml(key, t.label, key === "capsule")).join("") +
     `</div>` +
     `<div class="art-tabs-actions">` +
     `<button class="cartridge-btn-secondary" id="artworkLocalBtn" title="Elegir una imagen de tu PC para la pestaña activa">Imagen propia</button>` +
@@ -169,11 +177,13 @@ export function installArtworkTabHandlers(id, name, onSave) {
   document.getElementById("artworkSearchInput").addEventListener("keydown", e => {
     if (e.key === "Enter") doSearch(e.target.value);
   });
-  document.getElementById("artworkTabs").addEventListener("click", e => {
+  const artTabs = document.getElementById("artworkTabs");
+  installTabKeys(artTabs);
+  artTabs.addEventListener("click", e => {
     const tab = e.target.closest(".art-tab");
     if (!tab) return;
     activeTab = tab.dataset.art;
-    document.querySelectorAll(".art-tab").forEach(t => t.classList.toggle("active", t === tab));
+    selectTab(artTabs, tab);
     loadTab(activeTab, false);
   });
   document.getElementById("artworkClear").onclick = () => {
@@ -299,7 +309,7 @@ async function doSearch(term) {
     resultsEl.innerHTML = results
       .map(
         r =>
-          `<div class="collection-row" data-gid="${r.id}">` +
+          `<div class="collection-row" role="button" tabindex="0" data-gid="${r.id}">` +
           `<span class="collection-name">${esc(r.name)}${r.verified ? " ✓" : ""}</span>` +
           `</div>`,
       )
@@ -401,7 +411,7 @@ function renderGrid() {
         ? `<video src="${esc(img.thumb)}" muted loop playsinline preload="none"></video>`
         : `<img src="${esc(img.thumb || img.url)}" loading="lazy">`;
       return (
-        `<div class="art-thumb${isSelected ? " selected" : ""}" data-url="${esc(img.url)}">` +
+        `<div class="art-thumb${isSelected ? " selected" : ""}" role="button" tabindex="0" aria-pressed="${isSelected}" aria-label="Elegir esta imagen" data-url="${esc(img.url)}">` +
         media +
         (anim ? `<span class="art-anim-badge">ANIM</span>` : "") +
         `</div>`

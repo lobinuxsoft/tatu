@@ -1,4 +1,5 @@
 import { esc } from "../utils.js";
+import { installTabKeys, selectTab } from "../tabs.js";
 
 // Shared building blocks for the detail window's markup — extracted so
 // Steam's own renderer (loaders.js/detail.js) and GOG's (gog_detail.js)
@@ -94,12 +95,12 @@ export function loadingPlaceholder(text) {
 // data (Gráficos, Android), so they read as a different kind of thing.
 export function detailTabsShell(tabs) {
   const tabsHtml = tabs
-    .map((t, i) => `<div class="detail-tab${i === 0 ? " active" : ""}${t.right ? " detail-tab-right" : ""}" data-dp="${t.key}">${esc(t.label)}<span class="detail-tab-count"></span></div>`)
+    .map((t, i) => detailTab(t.key, t.label, { active: i === 0, right: t.right }))
     .join("");
   const panelsHtml = tabs
-    .map((t, i) => `<div class="detail-tab-panel${i === 0 ? " active" : ""}" id="${panelId(t.key)}">${t.initialHtml || ""}</div>`)
+    .map((t, i) => detailTabPanel(t.key, t.initialHtml || "", i === 0))
     .join("");
-  return `<div class="detail-tabs">${tabsHtml}</div>` + panelsHtml;
+  return `<div class="detail-tabs" role="tablist" aria-label="Datos del juego">${tabsHtml}</div>` + panelsHtml;
 }
 
 // Wires tab clicks for whatever `.detail-tab`/`.detail-tab-panel` set
@@ -108,12 +109,12 @@ export function detailTabsShell(tabs) {
 export function installDetailTabSwitcher() {
   const tabsEl = document.querySelector(".detail-tabs");
   if (!tabsEl) return;
+  installTabKeys(tabsEl);
   tabsEl.onclick = e => {
     const tab = e.target.closest(".detail-tab");
     if (!tab) return;
-    document.querySelectorAll(".detail-tab").forEach(t => t.classList.remove("active"));
+    selectTab(tabsEl, tab);
     document.querySelectorAll(".detail-tab-panel").forEach(p => p.classList.remove("active"));
-    tab.classList.add("active");
     document.getElementById(panelId(tab.dataset.dp)).classList.add("active");
   };
 }
@@ -122,6 +123,21 @@ export function installDetailTabSwitcher() {
 export function setTabCount(key, text) {
   const el = document.querySelector(`.detail-tab[data-dp="${key}"] .detail-tab-count`);
   if (el) el.textContent = text;
+}
+
+export function detailTab(key, label, { active = false, right = false } = {}) {
+  return (
+    `<button type="button" role="tab" class="detail-tab${active ? " active" : ""}${right ? " detail-tab-right" : ""}" ` +
+    `id="tab${panelId(key)}" aria-controls="${panelId(key)}" aria-selected="${active}" tabindex="${active ? 0 : -1}" ` +
+    `data-dp="${key}">${esc(label)}<span class="detail-tab-count"></span></button>`
+  );
+}
+
+export function detailTabPanel(key, html, active = false) {
+  return (
+    `<div class="detail-tab-panel${active ? " active" : ""}" role="tabpanel" aria-labelledby="tab${panelId(key)}" ` +
+    `id="${panelId(key)}">${html}</div>`
+  );
 }
 
 function panelId(key) {

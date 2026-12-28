@@ -36,8 +36,12 @@ export function formatBytes(n) {
 
 export const gCat = g => g.tag || "game";
 
+// Lowercase and without accents, to compare and search names: "Ánimo" is
+// found by "animo" and sits under the A.
+export const fold = s => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 export const gLetter = n => {
-  const f = n.charAt(0).toUpperCase();
+  const f = fold(n).charAt(0).toUpperCase();
   return /[A-Z]/.test(f) ? f : "#";
 };
 

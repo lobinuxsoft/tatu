@@ -1,5 +1,6 @@
 import { invoke, getVersion, listen } from "./js/tauri.js";
 import { state } from "./js/state.js";
+import { fold } from "./js/utils.js";
 import { renderSteam } from "./js/render/steam.js";
 import { renderNonSteam } from "./js/render/nonsteam.js";
 import { renderGog } from "./js/render/gog.js";
@@ -7,10 +8,11 @@ import { renderEgs } from "./js/render/egs.js";
 import { installExternalLinks } from "./js/links.js";
 import { openImportModal, closeImportModal } from "./js/modals/import.js";
 import { installReport } from "./js/modals/report.js";
-import { installModalA11y } from "./js/modals/a11y.js";
+import { installModalA11y, installRowKeys } from "./js/modals/a11y.js";
 import { doSync, doSyncNonSteam, doScanSizes, doFetchAllDrm, doFetchAllDetails, doFetchGogLibrary, doFetchEgsLibrary, doFetchAllEgsDrm, doScanCartridges, refreshInstalled } from "./js/actions.js";
 import { saveCompleted, onCompletedElsewhere } from "./js/completed.js";
 import { loadSettingsUI, checkConfigWarning, installSettingsHandlers } from "./js/settings.js";
+import { installTabKeys, selectTab } from "./js/tabs.js";
 import { initTheme, installThemeSwitcher } from "./js/themes.js";
 import { openCartridgeManagePanel } from "./js/panel/cartridge_manage.js";
 import { installUpdater, checkForUpdates } from "./js/updater.js";
@@ -66,7 +68,7 @@ async function init() {
     renderGog();
     renderEgs();
   } catch (e) {
-    document.getElementById("content").innerHTML = '<div class="loading" style="color:#f85149">Error: ' + e + '</div>';
+    document.getElementById("content").innerHTML = '<div class="loading" style="color:var(--danger)">Error: ' + e + '</div>';
   }
 }
 
@@ -87,11 +89,12 @@ async function fillHelpPanel() {
 }
 
 // --- Tabs ---
-document.querySelector(".tabs").addEventListener("click", e => {
+const tabBar = document.querySelector(".tabs");
+installTabKeys(tabBar);
+tabBar.addEventListener("click", e => {
   const tab = e.target.closest(".tab"); if (!tab) return;
-  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  selectTab(tabBar, tab);
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-  tab.classList.add("active");
   document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
   if (tab.dataset.tab === "cartridge") openCartridgeManagePanel();
 });
@@ -161,7 +164,10 @@ const COMPLETED = {
 };
 function showCompleted({ set, render }, id, done) {
   if (done) state[set].add(id); else state[set].delete(id);
+  // The list is rebuilt: the keyboard stays on the box it just ticked.
+  const at = document.activeElement?.dataset;
   render();
+  if (at?.id && at.list) document.querySelector(`input[data-id="${at.id}"][data-list="${at.list}"]`)?.focus();
 }
 document.addEventListener("change", async e => {
   const list = e.target.type === "checkbox" && e.target.dataset.id && COMPLETED[e.target.dataset.list];
@@ -182,7 +188,7 @@ onCompletedElsewhere(({ source, id, done }) => {
 
 // --- Search + letter nav + row click ---
 document.getElementById("search").addEventListener("input", e => {
-  state.q = e.target.value.toLowerCase().trim();
+  state.q = fold(e.target.value).trim();
   renderSteam();
 });
 document.getElementById("lNav").addEventListener("click", e => {
@@ -193,7 +199,7 @@ document.getElementById("lNav").addEventListener("click", e => {
   }
 });
 document.getElementById("gogSearch").addEventListener("input", e => {
-  state.gogQ = e.target.value.toLowerCase().trim();
+  state.gogQ = fold(e.target.value).trim();
   renderGog();
 });
 document.getElementById("lNavGog").addEventListener("click", e => {
@@ -204,7 +210,7 @@ document.getElementById("lNavGog").addEventListener("click", e => {
   }
 });
 document.getElementById("egsSearch").addEventListener("input", e => {
-  state.egsQ = e.target.value.toLowerCase().trim();
+  state.egsQ = fold(e.target.value).trim();
   renderEgs();
 });
 document.getElementById("lNavEgs").addEventListener("click", e => {
@@ -314,6 +320,7 @@ installThemeSwitcher();
 installExternalLinks();
 installReport();
 installModalA11y();
+installRowKeys();
 installUpdater();
 
 getVersion().then(v => { document.getElementById("appVersion").textContent = "v" + v; });

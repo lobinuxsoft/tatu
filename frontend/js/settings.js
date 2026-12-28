@@ -89,11 +89,11 @@ export function installSettingsHandlers() {
       });
       state.hasConfig = !!(key && id);
       checkConfigWarning();
-      msg.style.color = "#2ea043";
+      msg.style.color = "var(--success)";
       msg.textContent = "Guardado";
       setTimeout(() => { msg.textContent = ""; }, 3000);
     } catch (e) {
-      msg.style.color = "#f85149";
+      msg.style.color = "var(--danger)";
       msg.textContent = "Error: " + e;
     }
   });
@@ -112,11 +112,11 @@ export function installSettingsHandlers() {
     try {
       await invoke("gog_connect", { pasted });
       document.getElementById("gogPastedCode").value = "";
-      msg.style.color = "#2ea043";
+      msg.style.color = "var(--success)";
       msg.textContent = "Conectado.";
       renderGogConnectionState(true);
     } catch (e) {
-      msg.style.color = "#f85149";
+      msg.style.color = "var(--danger)";
       msg.textContent = "Error: " + e;
     }
     btn.disabled = false;
@@ -143,11 +143,11 @@ export function installSettingsHandlers() {
     try {
       await invoke("egs_connect", { pasted });
       document.getElementById("egsPastedCode").value = "";
-      msg.style.color = "#2ea043";
+      msg.style.color = "var(--success)";
       msg.textContent = "Conectado.";
       renderEgsConnectionState(true);
     } catch (e) {
-      msg.style.color = "#f85149";
+      msg.style.color = "var(--danger)";
       msg.textContent = "Error: " + e;
     }
     btn.disabled = false;

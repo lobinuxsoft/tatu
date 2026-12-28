@@ -41,7 +41,7 @@ export async function showDevicePicker(el, onPick, { note = "" } = {}) {
     // adb names Wi-Fi devices by ip:port.
     const via = d.serial.includes(":") ? " · Wi-Fi" : "";
     html +=
-      `<div class="collection-row${disabled}" data-serial="${esc(d.serial)}">` +
+      `<div class="collection-row${disabled}" role="button" tabindex="0" aria-disabled="${!!disabled}" data-serial="${esc(d.serial)}">` +
       `<span class="collection-name">${esc(d.model || d.serial)}${via}</span>` +
       `<span class="collection-count">${tag}</span>` +
       `</div>`;

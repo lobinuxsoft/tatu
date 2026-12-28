@@ -52,7 +52,7 @@ async function showDriveList(gameId, gameName) {
           ? `<span class="drive-tag drive-tag-blank">Sin montar</span>`
           : `<span class="drive-tag drive-tag-ready">Listo</span>`;
       html +=
-        `<div class="collection-row${disabled}" data-id="${esc(drive.id)}">` +
+        `<div class="collection-row${disabled}" role="button" tabindex="0" aria-disabled="${!!disabled}" data-id="${esc(drive.id)}">` +
         `<span class="collection-name">${esc(drive.label || "Sin nombre")}</span>` +
         `<span class="collection-count">${formatBytes(drive.total_bytes)} ${tag}</span>` +
         `</div>`;

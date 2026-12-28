@@ -3,7 +3,7 @@ import { esc } from "../utils.js";
 import { buildGameRow, matchesQuery, passesInstalled, renderInstalledToggle, renderLetterGroupedList } from "./game_list.js";
 
 const EMPTY_HTML = '<div class="empty-state">Conectá tu cuenta de GOG en <strong>Settings</strong> y dale a "Actualizar biblioteca".</div>';
-const NO_MATCH_HTML = '<div class="loading" style="color:#8b949e">No hay juegos con estos filtros.</div>';
+const NO_MATCH_HTML = '<div class="loading" style="color:var(--fg-dim)">No hay juegos con estos filtros.</div>';
 
 // Same alphabetical-grouped list engine Steam's tab runs on
 // (render/game_list.js) — filtered by name/genre search, same as Steam's

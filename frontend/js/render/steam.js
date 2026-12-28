@@ -83,7 +83,7 @@ export function renderSteam() {
   }
 
   if (vis === 0 && state.G.length > 0) {
-    content.innerHTML = '<div class="loading" style="color:#8b949e">No hay juegos con estos filtros.</div>';
+    content.innerHTML = '<div class="loading" style="color:var(--fg-dim)">No hay juegos con estos filtros.</div>';
   }
   const pct = vis ? Math.round(comp / vis * 100) : 0;
   document.getElementById("sComp").textContent = comp;

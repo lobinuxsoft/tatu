@@ -15,7 +15,7 @@ tbody tr.done .gn { text-decoration: line-through; color: var(--fg-muted); }
 td { padding: 0.4rem 0.5rem; font-size: 0.88rem; }
 td:nth-child(1) { text-align: center; }
 td:nth-child(3) { font-family: var(--font-display); text-align: center; color: var(--fg-dim); font-size: 0.78rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.gn { color: var(--fg); display: flex; align-items: center; gap: 0.5rem; }
+.gn { color: var(--fg); background: none; border: none; padding: 0; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; }
 .gn img { width: 20px; height: 20px; border-radius: var(--r-sm); flex-shrink: 0; }
 input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--success-strong); }
 .game-cell { display: flex; flex-direction: column; gap: 0.15rem; }
