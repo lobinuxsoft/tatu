@@ -2,13 +2,18 @@
 // and shows in one place: the bar under the tabs. A job is a list of steps,
 // each `{ name, run(report) }`; `report(text, current, total)` moves the bar and
 // `run` returns the line that sums it up. One step failing doesn't stop the
-// next: a store that is down says nothing about the others.
+// next: a store that is down says nothing about the others. Steps asked for
+// while a job runs (connecting a store halfway through a refresh) join it at
+// the end, once each.
 const $ = id => document.getElementById(id);
 let running = false;
+let queue = [];
 
 export async function runJob(steps) {
+  queue = [...queue.filter(step => !steps.includes(step)), ...steps];
   if (running) return;
   running = true;
+  const empty = !queue.length;
   const refreshBtn = $("refreshBtn");
   refreshBtn.disabled = true;
   $("jobClose").hidden = true;
@@ -17,7 +22,8 @@ export async function runJob(steps) {
 
   const done = [];
   const failed = [];
-  for (const { name, run } of steps) {
+  while (queue.length) {
+    const { name, run } = queue.shift();
     const report = (text, current = 0, total = 0) => {
       $("jobText").textContent = total ? `${text}: ${current} de ${total}` : `${text}...`;
       $("jobTrack").hidden = !total;
@@ -37,7 +43,7 @@ export async function runJob(steps) {
     failed.length ? `No pude terminar con ${failed.join(" · ")}` : "",
   ].filter(Boolean).join(" ");
   $("job").classList.toggle("is-error", failed.length > 0);
-  if (!steps.length) $("jobText").textContent = "Todavía no hay juegos: conectá una tienda en Ajustes y actualizá.";
+  if (empty) $("jobText").textContent = "Todavía no hay juegos: conectá una tienda en Ajustes y actualizá.";
   $("jobClose").hidden = false;
   refreshBtn.disabled = false;
   running = false;
