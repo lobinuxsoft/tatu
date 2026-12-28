@@ -4,9 +4,8 @@ import { esc, formatBytes } from "../utils.js";
 import { driveTag } from "../modals/drive_tag.js";
 import { renderFormatConfirm } from "../modals/format_cartridge.js";
 
-// Short labels for the same Preservability kinds the Steam tab's filter
-// buttons already use (see index.html's #presRow) — no need for a second
-// vocabulary here.
+// Short labels for the same Preservability kinds the library's filter
+// answers in full (library/view.js), short enough for a row here.
 const PRES_LABEL = {
   trivial: "💾 Trivial",
   easy: "🔧 Easy (Goldberg)",

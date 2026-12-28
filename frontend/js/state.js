@@ -11,8 +11,6 @@ export const state = {
   completedGog: new Set(),
   completedEgs: new Set(),
   achProgress: {},
-  tog: { game: true, mp: false, tool: false, demo: false },
-  sf: "all",
   q: "",
   gogQ: "",
   egsQ: "",
@@ -28,10 +26,9 @@ export const state = {
   // asked from the backend at startup and again every time the filter is
   // turned on, never persisted.
   installed: { steam: new Set(), gog: new Set(), egs: new Set() },
-  // One flag for the Steam/GOG/EGS tabs: turned on in one, on in all three.
-  onlyInstalled: false,
-  sortMode: "alpha",
-  pf: "all",
+  // What the library shows (library/view.js holds the options). "installed"
+  // in `only` holds for the GOG and EGS tabs too.
+  view: { status: "all", order: "name", only: new Set(), length: "", elsewhere: "", also: new Set() },
   panelOpen: false,
   panelGameId: null,
   // The saved library has been read: only then is "no games" an answer.

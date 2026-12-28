@@ -1,6 +1,7 @@
 // What an empty library says: what is missing and the one thing to do about
 // it. The buttons are handled where they are wired: `data-refresh`
-// (refresh_menu.js) and `data-account` (app.js).
+// (refresh_menu.js), `data-account` (app.js) and `data-filter-clear`
+// (library/tools.js).
 export function emptyLibrary(title, text, button) {
   const [label, attr, value] = button;
   return (

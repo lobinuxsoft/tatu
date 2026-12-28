@@ -82,7 +82,7 @@ export function renderLetterGroupedList({ items, buildRowHtml, contentEl, navEl,
 // "Solo instalados" — one flag shared by the Steam/GOG/EGS tabs, one
 // `state.installed[source]` id set per store (filled by `refreshInstalled`).
 export function passesInstalled(source, id) {
-  return !state.onlyInstalled || state.installed[source].has(id);
+  return !state.view.only.has("installed") || state.installed[source].has(id);
 }
 
 // The toggle's on-state plus how many of `games` are installed — called by
@@ -90,7 +90,7 @@ export function passesInstalled(source, id) {
 export function renderInstalledToggle(source, games) {
   const btn = document.querySelector(`.sbtn[data-inst="${source}"]`);
   if (!btn) return;
-  btn.classList.toggle("active", state.onlyInstalled);
+  btn.classList.toggle("active", state.view.only.has("installed"));
   const n = games.filter(g => state.installed[source].has(g.id)).length;
   btn.querySelector(".cnt").textContent = "(" + n + ")";
 }

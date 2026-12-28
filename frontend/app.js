@@ -1,6 +1,8 @@
 import { invoke, getVersion, listen } from "./js/tauri.js";
 import { state } from "./js/state.js";
 import { esc, fold } from "./js/utils.js";
+import { installLetters } from "./js/library/list.js";
+import { installLibraryTools } from "./js/library/tools.js";
 import { renderSteam } from "./js/render/steam.js";
 import { renderNonSteam } from "./js/render/nonsteam.js";
 import { renderGog } from "./js/render/gog.js";
@@ -9,7 +11,7 @@ import { installExternalLinks } from "./js/links.js";
 import { closeImportModal } from "./js/modals/import.js";
 import { installReport } from "./js/modals/report.js";
 import { installModalA11y, installRowKeys } from "./js/modals/a11y.js";
-import { refreshInstalled, renderSubtitle, syncSteam } from "./js/actions.js";
+import { refreshCartridges, refreshInstalled, renderSubtitle, syncSteam } from "./js/actions.js";
 import { installJobBar } from "./js/job.js";
 import { installRefreshMenu } from "./js/refresh_menu.js";
 import { saveCompleted, onCompletedElsewhere } from "./js/completed.js";
@@ -108,37 +110,23 @@ document.getElementById("importOverlay").addEventListener("click", e => {
   if (e.target.id === "importOverlay") closeImportModal();
 });
 
-// --- Filter / sort rows ---
-document.getElementById("catRow").addEventListener("click", e => {
-  const b = e.target.closest(".tbtn"); if (!b) return;
-  state.tog[b.dataset.t] = !state.tog[b.dataset.t];
-  renderSteam();
-});
-document.getElementById("statusRow").addEventListener("click", e => {
-  const b = e.target.closest(".sbtn"); if (!b) return;
-  document.querySelectorAll("#statusRow .sbtn").forEach(x => x.classList.remove("active"));
-  b.classList.add("active"); state.sf = b.dataset.s; renderSteam();
-});
-document.getElementById("sortRow").addEventListener("click", e => {
-  const b = e.target.closest(".sbtn"); if (!b) return;
-  state.sortMode = b.dataset.sort; renderSteam();
-});
-document.getElementById("presRow").addEventListener("click", e => {
-  const b = e.target.closest(".pbtn"); if (!b) return;
-  document.querySelectorAll("#presRow .pbtn").forEach(x => x.classList.remove("active"));
-  b.classList.add("active"); state.pf = b.dataset.p; renderSteam();
-});
-
-// "Solo instalados": one flag for the Steam/GOG/EGS tabs. Asks the backend
-// again every time it's turned on, so an install or uninstall done since
-// startup is never missed.
-document.querySelectorAll(".inst-row").forEach(row => row.addEventListener("click", async e => {
-  if (!e.target.closest(".sbtn")) return;
-  state.onlyInstalled = !state.onlyInstalled;
-  if (state.onlyInstalled) await refreshInstalled();
+// --- Library tools ---
+// "Instalados" is one choice for the Steam/GOG/EGS tabs.
+function renderStores() {
   renderSteam();
   renderGog();
   renderEgs();
+}
+installLibraryTools({ render: renderStores, look: { installed: refreshInstalled, cartridge: refreshCartridges } });
+installLetters(document.getElementById("content"));
+document.querySelectorAll(".inst-row").forEach(row => row.addEventListener("click", async e => {
+  if (!e.target.closest(".sbtn")) return;
+  const { only } = state.view;
+  if (!only.delete("installed")) {
+    only.add("installed");
+    await refreshInstalled();
+  }
+  renderStores();
 }));
 
 // --- Completed checkboxes ---
@@ -174,17 +162,6 @@ onCompletedElsewhere(({ source, id, done }) => {
 });
 
 // --- Search + letter nav + row click ---
-document.getElementById("search").addEventListener("input", e => {
-  state.q = fold(e.target.value).trim();
-  renderSteam();
-});
-document.getElementById("lNav").addEventListener("click", e => {
-  if (e.target.tagName === "A") {
-    e.preventDefault();
-    const t = document.querySelector(e.target.getAttribute("href"));
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-});
 document.getElementById("gogSearch").addEventListener("input", e => {
   state.gogQ = fold(e.target.value).trim();
   renderGog();

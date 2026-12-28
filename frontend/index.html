@@ -70,52 +70,28 @@
 
   <!-- STEAM TAB -->
   <div class="tab-panel active" role="tabpanel" aria-labelledby="tab-steam" id="panel-steam">
-    <div class="stats">
-      <div class="stat"><div class="stat-value c1" id="sComp">0</div><div class="stat-label">Completados</div></div>
-      <div class="stat"><div class="stat-value c2" id="sPend">0</div><div class="stat-label">Pendientes</div></div>
-      <div class="stat"><div class="stat-value c3" id="sHours">0</div><div class="stat-label">Horas jugadas</div></div>
-      <div class="stat"><div class="stat-value c4" id="sVis">0</div><div class="stat-label">Mostrando</div></div>
-      <div class="stat"><div class="stat-value c5" id="sSize">&mdash;</div><div class="stat-label">Tamaño (filtro)</div></div>
+    <div class="lib-tools">
+      <div class="lib-row">
+        <input type="text" class="search" id="search" aria-label="Buscar en la biblioteca" placeholder="Buscar juego, género o estudio" autocomplete="off">
+        <button type="button" class="lib-btn" id="filterBtn" aria-expanded="false" aria-controls="filterPanel">Filtros</button>
+        <select class="lib-btn" id="order" aria-label="Ordenar"></select>
+      </div>
+      <div class="lib-row">
+        <div class="lib-switch" id="statusSwitch" role="group" aria-label="Estado">
+          <button type="button" data-status="all" aria-pressed="true">Todos</button>
+          <button type="button" data-status="pending" aria-pressed="false">Pendientes</button>
+          <button type="button" data-status="done" aria-pressed="false">Terminados</button>
+        </div>
+      </div>
+      <div class="lib-filters" id="filterPanel" hidden></div>
+      <div class="lib-row" id="filterChips" hidden></div>
+      <div class="lib-row lib-progress">
+        <span id="doneCount"></span>
+        <span class="job-track"><span class="job-bar" id="doneBar"></span></span>
+        <span id="donePct"></span>
+        <span id="shownInfo" role="status"></span>
+      </div>
     </div>
-    <div class="progress-wrap"><div class="progress-bar" id="pBar"></div><div class="progress-text" id="pText">0%</div></div>
-    <div class="controls"><input type="text" class="search" id="search" placeholder="Buscar juego, género, developer o publisher..." autocomplete="off"></div>
-    <div class="filter-section" id="catRow">
-      <span class="filter-label">Categoría:</span>
-      <button class="tbtn on" data-t="game">Juegos <span class="cnt" id="cG"></span></button>
-      <button class="tbtn" data-t="mp">Multiplayer <span class="cnt" id="cM"></span></button>
-      <button class="tbtn" data-t="tool">Herramientas <span class="cnt" id="cT"></span></button>
-      <button class="tbtn" data-t="demo">Demos <span class="cnt" id="cD"></span></button>
-    </div>
-    <div class="filter-section" id="statusRow">
-      <span class="filter-label">Estado:</span>
-      <button class="sbtn active" data-s="all">Todos</button>
-      <button class="sbtn" data-s="pending">Pendientes</button>
-      <button class="sbtn" data-s="done">Completados</button>
-      <button class="sbtn" data-s="unplayed">Sin tocar</button>
-      <button class="sbtn" data-s="favorites">&#11088; Favoritos <span class="cnt" id="cFav"></span></button>
-    </div>
-    <div class="filter-section inst-row">
-      <span class="filter-label">Instalación:</span>
-      <button class="sbtn" data-inst="steam" title="Solo los juegos instalados ahora mismo en esta PC">&#128187; Solo instalados <span class="cnt"></span></button>
-    </div>
-    <div class="filter-section" id="sortRow">
-      <span class="filter-label">Ordenar:</span>
-      <button class="sbtn active" data-sort="alpha">A-Z</button>
-      <button class="sbtn" data-sort="main">&#128338; Historia</button>
-      <button class="sbtn" data-sort="extra">&#128338; Main+Extra</button>
-      <button class="sbtn" data-sort="comp">&#128338; 100%</button>
-    </div>
-    <div class="filter-section" id="presRow">
-      <span class="filter-label">Preservación:</span>
-      <button class="pbtn active" data-p="all">Todos</button>
-      <button class="pbtn" data-p="trivial" title="Sin DRM: copia directa">&#128190; Trivial</button>
-      <button class="pbtn" data-p="easy" title="Solo Steam: compatible con Goldberg">&#128736; Easy</button>
-      <button class="pbtn" data-p="alternative" title="Disponible DRM-free en GOG">&#127873; GOG</button>
-      <button class="pbtn" data-p="removed" title="DRM removido oficialmente">&#128167; Removido</button>
-      <button class="pbtn" data-p="hard" title="DRM embebido activo">&#129521; Difícil</button>
-      <button class="pbtn" data-p="unknown" title="Sin datos suficientes">? Desconocido</button>
-    </div>
-    <div class="letter-nav" id="lNav"></div>
     <div id="content"><div class="loading"><div class="spinner"></div><br>Cargando tu biblioteca...</div></div>
   </div>
 

@@ -9,7 +9,7 @@
 .job-track { flex: 1; height: 0.5rem; background: var(--bg-3); border-radius: var(--r-sm); overflow: hidden; }
 .job-bar { display: block; height: 100%; background: var(--accent); transition: width var(--t-fast); }
 .job-close { background: none; border: none; color: var(--fg-dim); font-size: 1.1rem; line-height: 1; padding: 0.2rem 0.4rem; cursor: pointer; }
-.is-empty > .stats, .is-empty > .progress-wrap, .is-empty > .controls, .is-empty > .filter-section, .is-empty > .letter-nav { display: none; }
+.is-empty > .lib-tools, .is-empty > .stats, .is-empty > .progress-wrap, .is-empty > .controls, .is-empty > .filter-section, .is-empty > .letter-nav { display: none; }
 .empty-library { max-width: 30rem; margin: 2.5rem auto; padding: 1.6rem; text-align: center; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .empty-library h2 { font-size: 1.1rem; color: var(--accent); margin-bottom: 0.5rem; }
 .empty-library p { color: var(--fg-dim); font-size: 0.88rem; line-height: 1.55; margin-bottom: 1rem; }
