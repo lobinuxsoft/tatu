@@ -15,11 +15,7 @@ body:
       description: Which part of Tatu would this affect?
       options:
         - tracker (Tauri desktop app)
-        - bridge (Win32 worker under Wine)
-        - launcher (Steam compatibility tool)
-        - cheat-runtime (Linux ptrace backend)
-        - proto (Wire types)
-        - .CT import
+        - launcher (Cartridge launcher, Godot)
         - ci (Workflows, build scripts)
         - documentation
         - New component (describe in proposal)

@@ -22,19 +22,7 @@ mod shortcuts;
 mod state;
 mod steam;
 
-// Drops the Mono collector DLL into a Proton prefix — cheat path only.
-#[cfg(unix)]
-mod prereqs;
-
 use std::sync::Mutex;
-
-#[cfg(unix)]
-use std::collections::HashMap;
-
-#[cfg(unix)]
-use cheat_runtime::FreezeRegistry;
-#[cfg(unix)]
-use commands::cheat_runtime_cmd::{ActiveCheats, FrameworkActor};
 
 use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
@@ -133,7 +121,6 @@ macro_rules! tracker_handler {
             commands::cartridge_cmd::install_launcher_binaries,
             commands::cartridge_cmd::refresh_cartridge_drm,
             commands::misc_cmd::detect_steam_id,
-            commands::misc_cmd::cheats_supported,
             commands::misc_cmd::state_path,
             commands::window_cmd::open_detail_window,
             commands::window_cmd::detail_target,
@@ -207,64 +194,16 @@ pub fn run() {
         .manage(commands::update_cmd::UpdateBusy::default())
         .manage(busy::LongTasks::default());
 
+    // The cartridge steps that only exist on Linux: udisks2, symlinks on
+    // NTFS, and forcing Proton for the Windows depot.
     #[cfg(unix)]
-    let builder = {
-        let active_cheats: ActiveCheats = Mutex::new(HashMap::new());
+    let builder = builder.invoke_handler(tracker_handler![
+        commands::cartridge_cmd::format_as_cartridge,
+        commands::cartridge_cmd::mount_cartridge,
+        commands::cartridge_cmd::ensure_symlinks,
+        commands::cartridge_cmd::force_proton_compat,
+    ]);
 
-        // One-shot migration of any legacy cheat-core JSON to the manifest format
-        // consumed by `cheat-runtime`. Idempotent: existing manifests are skipped.
-        match cheat_runtime::migrate_default_dirs() {
-            Ok(report) if !report.migrated.is_empty() || !report.unsupported.is_empty() => {
-                eprintln!(
-                    "[cheat-runtime migrate] migrated={:?} skipped={:?} unsupported={:?}",
-                    report.migrated, report.skipped, report.unsupported
-                );
-            }
-            Ok(_) => {}
-            Err(e) => eprintln!("[cheat-runtime migrate] failed: {e}"),
-        }
-
-        // Post-#134: `.ct` files in `cheat-tables/<appid>/` are parsed on
-        // demand by `load_manifests_for` (no more JSON sidecars), so the
-        // startup auto-import pass was removed. Per-file parse failures now
-        // surface at list time via the loader's stderr log + the import
-        // command's validation toast.
-
-        builder
-            .manage(FreezeRegistry::new())
-            .manage(active_cheats)
-            .manage(FrameworkActor::spawn())
-            .invoke_handler(tracker_handler![
-                commands::ce_cmd::ce_install_status,
-                commands::ce_cmd::ce_install_trigger,
-                commands::ce_cmd::ce_list_tables_for_game,
-                commands::ce_cmd::ce_open_for_game,
-                commands::cheat_runtime_cmd::features::cheat_runtime_list_features,
-                commands::cheat_runtime_cmd::toggles::cheat_runtime_enable,
-                commands::cheat_runtime_cmd::toggles::cheat_runtime_disable,
-                commands::cheat_runtime_cmd::orphans::cheat_runtime_orphans_list,
-                commands::cheat_runtime_cmd::orphans::cheat_runtime_orphans_restore,
-                commands::cheat_runtime_cmd::orphans::cheat_runtime_orphans_dismiss,
-                commands::cheat_runtime_cmd::values::cheat_runtime_value_read,
-                commands::cheat_runtime_cmd::values::cheat_runtime_value_write,
-                commands::cheat_runtime_cmd::values::cheat_runtime_value_freeze,
-                commands::cheat_runtime_cmd::import::cheat_runtime_import_ct,
-                commands::cheat_runtime_cmd::import::cheat_runtime_remove_ct,
-                commands::cheat_runtime_cmd::prereqs::cheat_runtime_prereqs_check,
-                commands::cheat_runtime_cmd::prereqs::cheat_runtime_prereqs_install,
-                commands::cheat_runtime_cmd::prereqs::cheat_runtime_install_mono_collector,
-                commands::cheat_runtime_cmd::prereqs::cheat_runtime_set_winhttp_override,
-                commands::cheat_search_cmd::open_fearless_search,
-                commands::cartridge_cmd::format_as_cartridge,
-                commands::cartridge_cmd::mount_cartridge,
-                commands::cartridge_cmd::ensure_symlinks,
-                commands::cartridge_cmd::force_proton_compat,
-            ])
-    };
-
-    // No cheat commands are registered here at all, so a stale frontend that
-    // still asks for one gets a hard invoke error instead of a toggle that
-    // pretends to work.
     #[cfg(not(unix))]
     let builder = builder.invoke_handler(tracker_handler![]);
 

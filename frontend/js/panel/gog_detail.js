@@ -20,10 +20,9 @@ import {
 // GOG's detail view is the SAME window template Steam's is (#243) —
 // header, tab bar/switcher, info-row/tags/card-grid markup, all from
 // js/panel/detail_template.js, not a second hand-written copy. It renders
-// with just one tab ("info") instead of Steam's up-to-four: Logros/Cromos/
-// Cheats are real Steam APIs (achievements, trading cards, Cheat Engine
-// tables keyed to a Steam appid) GOG has no equivalent of — an empty tab
-// pretending otherwise would be worse than not having it.
+// with just one tab ("info") instead of Steam's up-to-three: Logros/Cromos
+// are real Steam APIs (achievements, trading cards) GOG has no equivalent
+// of — an empty tab pretending otherwise would be worse than not having it.
 export function renderGogDetail(game) {
   // The window is reused across games: answers still in flight for the
   // previous game check this before touching the new one's view.

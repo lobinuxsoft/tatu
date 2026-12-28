@@ -20,7 +20,7 @@ import {
 
 // Same shared window template as Steam/GOG (#328, live feedback: a
 // Non-Steam entry looked nothing like the other two) — one "Info" tab,
-// same reasoning as GOG's renderer: no achievements/cards/cheats, those
+// same reasoning as GOG's renderer: no achievements/cards, those
 // are real Steam APIs a shortcut has no equivalent of. The one thing this
 // source needs that neither other one does is the SteamAppID field itself
 // — Steam/GOG both already know their own id, a shortcut has none until

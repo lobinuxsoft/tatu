@@ -34,18 +34,18 @@ refactor/issue-XX-short-description
 chore/issue-XX-short-description
 ```
 
-Example: `feature/issue-42-bridge-pointer-chain`
+Example: `feature/issue-42-cartridge-art`
 
 ## Commit Messages
 
 Write commits in **English** using Conventional Commits format:
 
 ```
-feat(bridge): port AOB scanner to Win32 ReadProcessMemory
+feat(cartridge): show the free space of each drive
 fix(tracker): persist target_exe override across reloads
-docs(launcher): document toolmanifest.vdf shape
-refactor(cheat-runtime): split executor into engine/active/rollback
-test(proto): round-trip every wire variant
+docs(launcher): document the cartridge marker
+refactor(upscalers): split patch into plan/apply/revert
+test(net): cancel a download halfway
 chore(ci): bump rust-toolchain action
 ```
 
@@ -72,7 +72,7 @@ Only `feat`, `fix`, and `BREAKING CHANGE` trigger version bumps in release-pleas
 4. **Size**: Keep PRs focused and reviewable — large refactors should be discussed in the linked issue first
 
 ```sh
-gh pr create --base development --title "feat(bridge): pointer-chain walker" --body "Closes #42"
+gh pr create --base development --title "feat(cartridge): show free space" --body "Closes #42"
 ```
 
 ## Code Standards
@@ -94,7 +94,7 @@ gh pr create --base development --title "feat(bridge): pointer-chain walker" --b
 
 | Item | Convention |
 |------|------------|
-| Components | `PascalCase` (`GameList.tsx`, `CheatRow.tsx`) |
+| Components | `PascalCase` (`GameList.tsx`, `CartridgeRow.tsx`) |
 | Files (non-components) | `kebab-case` (`api-client.ts`, `types.ts`) |
 | Variables / functions | `camelCase` |
 | Types / interfaces | `PascalCase` |
@@ -106,7 +106,7 @@ gh pr create --base development --title "feat(bridge): pointer-chain walker" --b
 - **Comments**: Write in English
 - **Type hints**: Always — TypeScript strict, Rust no `_` placeholders in public APIs
 - **Error handling**: Wrap with context (`thiserror` in Rust, error chains in TS)
-- **Security**: Never log credentials, pairing tokens, or memory contents of third-party processes
+- **Security**: Never log credentials or pairing tokens
 
 ## Building the Project
 
@@ -115,12 +115,6 @@ gh pr create --base development --title "feat(bridge): pointer-chain walker" --b
 ```sh
 # Tracker (development)
 cd src-tauri && cargo tauri dev
-
-# Win32 bridge cross-compile
-./scripts/build-tatu-bridge.sh
-
-# Steam compat tool drop-in
-./scripts/build-tatu-launcher.sh
 ```
 
 Before pushing Rust changes, run:
@@ -141,7 +135,7 @@ When creating issues, use appropriate labels:
 |----------|--------|
 | Priority | `priority:critical`, `priority:high`, `priority:medium`, `priority:low` |
 | Difficulty | `difficulty:easy`, `difficulty:medium`, `difficulty:hard` |
-| Area | `tracker`, `bridge`, `launcher`, `cheat-runtime`, `proto`, `ci`, `docs` |
+| Area | `tracker`, `launcher`, `ci`, `docs` |
 
 ## Getting Help
 

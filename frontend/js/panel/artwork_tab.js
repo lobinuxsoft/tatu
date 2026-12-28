@@ -7,7 +7,7 @@ import { esc } from "../utils.js";
 // pipeline here) as a SECOND TAB on the non-Steam detail window rather
 // than a modal — live feedback: a floating picker on top of the ficha
 // broke the "same window template as Steam/GOG" goal #328 started from;
-// Steam's own Info/Logros/Cromos/Cheats are already tabs, this fits the
+// Steam's own Info/Logros/Cromos are already tabs, this fits the
 // same slot. `grids` covers both "capsule" (portrait) and "wide"
 // (landscape) — one endpoint, split client-side by aspect ratio.
 const TABS = {

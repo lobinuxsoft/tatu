@@ -1,10 +1,8 @@
 //! Pick the main `.exe` out of an already-known install directory.
 //!
-//! Pure `std::fs` walking + a size/name heuristic — no unix-only API, unlike
-//! the rest of `steam::exe` (which resolves cheat-table targets and is
-//! gated `#[cfg(unix)]`, see its own doc comment). Cartridge Goldberg
-//! injection (#206/#207) needs this on every platform Tatu itself runs on,
-//! so it lives here instead.
+//! Pure `std::fs` walking + a size/name heuristic, no unix-only API:
+//! cartridge Goldberg injection (#206/#207) needs this on every platform
+//! Tatu itself runs on.
 
 use std::path::{Path, PathBuf};
 
@@ -33,9 +31,8 @@ const NON_GAME_NEEDLES: &[&str] = &[
 /// `End/Binaries/Win64/ff7remake_.exe`, not just `ff7remake_.exe`) — most
 /// UE-style ports have the real shipping binary several folders deep behind
 /// a small root-level stub, and the caller needs the full path to actually
-/// launch it. Reused by cartridge Goldberg injection (#206/#207), which
-/// already has the cartridge's own install dir, and by `steam::exe`'s
-/// `detect_game_exe` for the cheat-table feature's own install dir.
+/// launch it. Used by cartridge Goldberg injection (#206/#207), which
+/// already has the cartridge's own install dir.
 ///
 /// Checks Steam's own `appcache/appinfo.vdf` first — the exact data behind
 /// the "Play" button, so no guessing "is this Launcher.exe skippable" or
