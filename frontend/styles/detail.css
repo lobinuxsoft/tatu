@@ -48,7 +48,7 @@
 .mc-yellow { background: var(--mc-yellow); color: #333; }
 .mc-red { background: var(--mc-red); }
 .detail-tabs { display: flex; border-bottom: 2px solid var(--border-subtle); padding: 0 1rem; }
-.detail-tab { font-family: var(--font-display); padding: 0.5rem 1rem; cursor: pointer; color: var(--fg-dim); font-size: 0.78rem; font-weight: 700; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all var(--t-fast); user-select: none; }
+.detail-tab { background: none; border: none; font-family: var(--font-display); padding: 0.5rem 1rem; cursor: pointer; color: var(--fg-dim); font-size: 0.78rem; font-weight: 700; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all var(--t-fast); user-select: none; }
 .detail-tab:hover { color: var(--fg-strong); }
 .detail-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
 .detail-tab-right { margin-left: auto; }

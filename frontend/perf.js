@@ -1,6 +1,7 @@
 import { invoke, listen, getCurrentWindow } from "./js/tauri.js";
 import { esc } from "./js/utils.js";
 import { installExternalLinks } from "./js/links.js";
+import { installRowKeys } from "./js/modals/a11y.js";
 import { initTheme } from "./js/themes.js";
 import { detailTabsShell, installDetailTabSwitcher } from "./js/panel/detail_template.js";
 import { mountLive } from "./js/perf/live.js";
@@ -12,6 +13,7 @@ import { mountSessions } from "./js/perf/sessions.js";
 
 initTheme();
 installExternalLinks();
+installRowKeys();
 
 let views = [];
 

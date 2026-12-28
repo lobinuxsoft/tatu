@@ -42,18 +42,18 @@
     <div class="update-error" id="updateError"></div>
   </div>
 
-  <div class="tabs">
-    <div class="tab active" data-tab="steam">Steam <span class="tab-count" id="tabSteamCount"></span></div>
-    <div class="tab" data-tab="nonsteam">Non-Steam <span class="tab-count" id="tabNonsteamCount"></span></div>
-    <div class="tab" data-tab="gog">GOG <span class="tab-count" id="tabGogCount"></span></div>
-    <div class="tab" data-tab="egs">Epic Games <span class="tab-count" id="tabEgsCount"></span></div>
-    <div class="tab" data-tab="cartridge">Cartucho</div>
-    <div class="tab" data-tab="help" style="margin-left:auto;">Cómo funciona</div>
-    <div class="tab" data-tab="settings" style="color:#6e7681;">Settings</div>
+  <div class="tabs" role="tablist" aria-label="Secciones">
+    <button type="button" role="tab" class="tab active" id="tab-steam" aria-controls="panel-steam" aria-selected="true" data-tab="steam">Steam <span class="tab-count" id="tabSteamCount"></span></button>
+    <button type="button" role="tab" class="tab" id="tab-nonsteam" aria-controls="panel-nonsteam" aria-selected="false" tabindex="-1" data-tab="nonsteam">Non-Steam <span class="tab-count" id="tabNonsteamCount"></span></button>
+    <button type="button" role="tab" class="tab" id="tab-gog" aria-controls="panel-gog" aria-selected="false" tabindex="-1" data-tab="gog">GOG <span class="tab-count" id="tabGogCount"></span></button>
+    <button type="button" role="tab" class="tab" id="tab-egs" aria-controls="panel-egs" aria-selected="false" tabindex="-1" data-tab="egs">Epic Games <span class="tab-count" id="tabEgsCount"></span></button>
+    <button type="button" role="tab" class="tab" id="tab-cartridge" aria-controls="panel-cartridge" aria-selected="false" tabindex="-1" data-tab="cartridge">Cartucho</button>
+    <button type="button" role="tab" class="tab" id="tab-help" aria-controls="panel-help" aria-selected="false" tabindex="-1" data-tab="help" style="margin-left:auto;">Cómo funciona</button>
+    <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-tab="settings">Settings</button>
   </div>
 
   <!-- STEAM TAB -->
-  <div class="tab-panel active" id="panel-steam">
+  <div class="tab-panel active" role="tabpanel" aria-labelledby="tab-steam" id="panel-steam">
     <div class="sync-bar">
       <span class="sync-info" id="syncInfo"></span>
       <button class="sync-btn" id="syncBtn" title="Trae tu biblioteca desde Steam: juegos, horas jugadas, género y si tienen cromos.">Sincronizar</button>
@@ -121,7 +121,7 @@
   </div>
 
   <!-- NON-STEAM TAB -->
-  <div class="tab-panel" id="panel-nonsteam">
+  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-nonsteam" id="panel-nonsteam">
     <div class="sync-bar">
       <span class="sync-info" id="nsSyncInfo"></span>
       <button class="sync-btn" id="nsSyncBtn">Leer shortcuts.vdf</button>
@@ -135,7 +135,7 @@
   </div>
 
   <!-- GOG TAB -->
-  <div class="tab-panel" id="panel-gog">
+  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-gog" id="panel-gog">
     <div class="sync-bar">
       <span class="sync-info" id="gogSyncInfo"></span>
       <button class="sync-btn" id="gogTabSyncBtn">Actualizar biblioteca</button>
@@ -155,7 +155,7 @@
   </div>
 
   <!-- EGS TAB -->
-  <div class="tab-panel" id="panel-egs">
+  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-egs" id="panel-egs">
     <div class="sync-bar">
       <span class="sync-info" id="egsSyncInfo"></span>
       <button class="sync-btn" id="egsTabSyncBtn">Actualizar biblioteca</button>
@@ -180,12 +180,12 @@
   </div>
 
   <!-- CARTRIDGE TAB -->
-  <div class="tab-panel" id="panel-cartridge">
+  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-cartridge" id="panel-cartridge">
     <div id="cartridgeManageBody"><div class="loading"><div class="spinner"></div><br>Buscando discos...</div></div>
   </div>
 
   <!-- HELP TAB -->
-  <div class="tab-panel" id="panel-help">
+  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-help" id="panel-help">
     <div class="help-wrap">
       <h2 class="help-section-heading" style="margin-top:0;">Qué hace Tatu</h2>
       <p class="help-lead">
@@ -373,7 +373,7 @@
   </div>
 
   <!-- SETTINGS TAB -->
-  <div class="tab-panel" id="panel-settings">
+  <div class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" id="panel-settings">
     <div style="max-width:500px; margin: 0 auto;">
       <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Apariencia</h2>
       <div style="margin-bottom:1.5rem;">
@@ -416,7 +416,7 @@
       <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Configuración de Steam</h2>
 
       <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:#8b949e; margin-bottom:0.3rem;">Steam API Key</label>
+        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Steam API Key</label>
         <div style="display:flex; gap:0.4rem;">
           <input type="password" id="cfgApiKey" class="search" style="flex:1; font-family:monospace;" placeholder="Tu API key de Steam...">
           <button class="sync-btn" id="toggleKeyBtn" style="white-space:nowrap;">Mostrar</button>
@@ -429,12 +429,12 @@
       </div>
 
       <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:#8b949e; margin-bottom:0.3rem;">Steam ID (numerico)</label>
+        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Steam ID (numerico)</label>
         <div style="display:flex; gap:0.4rem;">
           <input type="text" id="cfgSteamId" class="search" placeholder="76561198xxxxxxxxx" style="flex:1; font-family:monospace;">
           <button class="sync-btn" id="detectSteamIdBtn" style="white-space:nowrap;">Detectar</button>
         </div>
-        <p style="font-size:0.7rem; color:#484f58; margin-top:0.3rem;">
+        <p style="font-size:0.7rem; color:var(--fg-muted); margin-top:0.3rem;">
           Tu ID numerico de 17 digitos. Se detecta automaticamente si tenes Steam instalado.
         </p>
       </div>
@@ -442,7 +442,7 @@
       <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Arte de cartuchos (SteamGridDB)</h2>
 
       <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:#8b949e; margin-bottom:0.3rem;">SteamGridDB API Key</label>
+        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">SteamGridDB API Key</label>
         <div style="display:flex; gap:0.4rem;">
           <input type="password" id="cfgSgdbApiKey" class="search" style="flex:1; font-family:monospace;" placeholder="Tu API key de SteamGridDB...">
           <button class="sync-btn" id="toggleSgdbKeyBtn" style="white-space:nowrap;">Mostrar</button>
@@ -457,9 +457,9 @@
       <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">DRM (PCGamingWiki)</h2>
 
       <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:#8b949e; margin-bottom:0.3rem;">Usuario (user@botname)</label>
+        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Usuario (user@botname)</label>
         <input type="text" id="cfgPcgwUsername" class="search" style="width:100%; font-family:monospace;" placeholder="tunombre@tatu">
-        <label style="display:block; font-size:0.8rem; color:#8b949e; margin:0.6rem 0 0.3rem;">Bot Password</label>
+        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin:0.6rem 0 0.3rem;">Bot Password</label>
         <div style="display:flex; gap:0.4rem;">
           <input type="password" id="cfgPcgwBotPassword" class="search" style="flex:1; font-family:monospace;" placeholder="Tu bot password de PCGamingWiki...">
           <button class="sync-btn" id="togglePcgwBotPasswordBtn" style="white-space:nowrap;">Mostrar</button>
@@ -473,8 +473,8 @@
       </div>
 
       <div style="display:flex; gap:0.5rem; align-items:center;">
-        <button class="sync-btn" id="saveSettingsBtn" style="background:#238636; border-color:#2ea043; color:#fff; padding:0.5rem 1.2rem; font-size:0.85rem;">Guardar</button>
-        <span id="settingsMsg" style="font-size:0.8rem; color:#2ea043;"></span>
+        <button class="sync-btn" id="saveSettingsBtn" style="background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:700; padding:0.5rem 1.2rem; font-size:0.85rem;">Guardar</button>
+        <span id="settingsMsg" style="font-size:0.8rem; color:var(--success);"></span>
       </div>
 
       <h2 style="color:var(--accent); font-size:1.2rem; margin:1.5rem 0 1rem;">Cuenta GOG (#243)</h2>
@@ -494,8 +494,8 @@
 
       <div id="gogConnected" style="display:none; margin-bottom:1.2rem;">
         <div style="display:flex; gap:0.5rem; align-items:center;">
-          <span style="color:#2ea043; font-size:0.85rem;">✓ Cuenta conectada</span>
-          <button class="sync-btn" id="gogDisconnectBtn" style="border-color:#f85149; color:#f85149;">Desconectar</button>
+          <span style="color:var(--success); font-size:0.85rem;">✓ Cuenta conectada</span>
+          <button class="sync-btn" id="gogDisconnectBtn" style="border-color:var(--danger); color:var(--danger);">Desconectar</button>
         </div>
         <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.5rem;">
           Tu biblioteca de GOG vive en la pestaña <strong>GOG</strong>.
@@ -520,15 +520,15 @@
 
       <div id="egsConnected" style="display:none; margin-bottom:1.2rem;">
         <div style="display:flex; gap:0.5rem; align-items:center;">
-          <span style="color:#2ea043; font-size:0.85rem;">✓ Cuenta conectada</span>
-          <button class="sync-btn" id="egsDisconnectBtn" style="border-color:#f85149; color:#f85149;">Desconectar</button>
+          <span style="color:var(--success); font-size:0.85rem;">✓ Cuenta conectada</span>
+          <button class="sync-btn" id="egsDisconnectBtn" style="border-color:var(--danger); color:var(--danger);">Desconectar</button>
         </div>
         <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.5rem;">
           Tu biblioteca de Epic Games vive en la pestaña <strong>Epic Games</strong>.
         </p>
       </div>
 
-      <div style="margin-top:2rem; padding-top:1rem; border-top:1px solid #21262d;">
+      <div style="margin-top:2rem; padding-top:1rem; border-top:1px solid var(--border-subtle);">
         <p style="font-size:0.75rem; color:var(--fg-ghost);">Los datos se guardan en <code style="color:var(--fg-dim);" id="settingsStatePath">state.json</code></p>
       </div>
     </div>

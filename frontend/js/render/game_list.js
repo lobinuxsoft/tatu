@@ -1,4 +1,4 @@
-import { esc, gLetter } from "../utils.js";
+import { esc, fold, gLetter } from "../utils.js";
 import { AL, state } from "../state.js";
 
 // The real list-rendering engine — extracted out of what used to be
@@ -12,11 +12,11 @@ import { AL, state } from "../state.js";
 // classification) with no GOG equivalent, not part of the list template.
 
 /// Search-box match shared by Steam and GOG: name, or any genre/developer/
-/// publisher tag. Uses `name || title` since GOG rows carry `title` instead.
+/// publisher tag. `q` comes folded (utils.js). Uses `name || title` since GOG rows carry `title` instead.
 export function matchesQuery(g, q) {
   const name = g.name || g.title || "";
-  if (name.toLowerCase().includes(q)) return true;
-  const inList = (list) => list && list.some(x => x.toLowerCase().includes(q));
+  if (fold(name).includes(q)) return true;
+  const inList = (list) => list && list.some(x => fold(x).includes(q));
   return inList(g.genres) || inList(g.developers) || inList(g.publishers);
 }
 
@@ -25,8 +25,8 @@ export function buildGameRow({ id, listKey, chk, name, imgHtml = "", extraNameHt
   const tags = tagsHtml ? `<div class="tags">${tagsHtml}</div>` : "";
   return (
     `<tr class="${chk ? "done" : ""}">` +
-      `<td><input type="checkbox" data-id="${id}" data-list="${listKey}" ${chk ? "checked" : ""}></td>` +
-      `<td><div class="game-cell"><span class="gn">${imgHtml}${esc(name)}${extraNameHtml}</span>${tags}</div></td>` +
+      `<td><input type="checkbox" data-id="${id}" data-list="${listKey}" aria-label="Terminado: ${esc(name)}" ${chk ? "checked" : ""}></td>` +
+      `<td><div class="game-cell"><button type="button" class="gn">${imgHtml}${esc(name)}${extraNameHtml}</button>${tags}</div></td>` +
       `<td>${rightText}</td>` +
     `</tr>`
   );

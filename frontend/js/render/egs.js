@@ -4,7 +4,7 @@ import { buildGameRow, matchesQuery, passesInstalled, renderInstalledToggle, ren
 import { renderDrmInlineBadge } from "../panel/drm_view.js";
 
 const EMPTY_HTML = '<div class="empty-state">Conectá tu cuenta de Epic Games en <strong>Settings</strong> y dale a "Actualizar biblioteca".</div>';
-const NO_MATCH_HTML = '<div class="loading" style="color:#8b949e">No hay juegos con estos filtros.</div>';
+const NO_MATCH_HTML = '<div class="loading" style="color:var(--fg-dim)">No hay juegos con estos filtros.</div>';
 
 // Same alphabetical-grouped list engine Steam/GOG's tabs run on
 // (render/game_list.js) — filtered by name/developer search.

@@ -115,7 +115,7 @@ function loadEgsExtraDetails(game) {
       const sourcesEl = document.getElementById("dpEgsSources");
       if (sourcesEl && details.sources && details.sources.length) {
         sourcesEl.innerHTML =
-          `<div class="detail-info-row" style="color:#6e7681;font-size:0.85em;">` +
+          `<div class="detail-info-row" style="color:var(--fg-muted);font-size:0.85em;">` +
           `Descripción e imágenes: ${esc(details.sources.join(" y "))}</div>`;
       }
     })
@@ -146,6 +146,6 @@ function trailerCard(trailer, title) {
     `<img src="${esc(trailer.thumbnail_url)}" alt="${esc(title)}" loading="lazy" style="display:block;width:100%;border-radius:6px;">` +
     `<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2.5em;color:#fff;text-shadow:0 0 8px #000;">▶</span>` +
     `</button>` +
-    `<div style="color:#6e7681;font-size:0.85em;margin-top:4px;">Se abre en el navegador.</div>`
+    `<div style="color:var(--fg-muted);font-size:0.85em;margin-top:4px;">Se abre en el navegador.</div>`
   );
 }

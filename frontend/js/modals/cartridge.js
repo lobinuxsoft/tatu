@@ -81,7 +81,7 @@ async function showDriveList(gameId, gameName) {
       // unmounted drive isn't a dead end though — clicking it mounts it.
       const disabled = drive.read_only ? " disabled" : "";
       html +=
-        `<div class="collection-row${disabled}" data-id="${esc(drive.id)}">` +
+        `<div class="collection-row${disabled}" role="button" tabindex="0" aria-disabled="${!!disabled}" data-id="${esc(drive.id)}">` +
         `<span class="collection-name">${esc(drive.label || "Sin nombre")}</span>` +
         `<span class="collection-count">${formatBytes(drive.total_bytes)} ${driveTag(drive, ready)}</span>` +
         `</div>`;

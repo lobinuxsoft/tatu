@@ -54,7 +54,7 @@ async function showDriveList() {
       // only be formatted, which the backend refuses on a read-only drive.
       const disabled = drive.read_only && !isCartridge ? " disabled" : "";
       html +=
-        `<div class="collection-row${disabled}" data-id="${esc(drive.id)}">` +
+        `<div class="collection-row${disabled}" role="button" tabindex="0" aria-disabled="${!!disabled}" data-id="${esc(drive.id)}">` +
         `<span class="collection-name">${esc(drive.label || "Sin nombre")}</span>` +
         `<span class="collection-count">${formatBytes(drive.total_bytes)} ${driveTag(drive, isCartridge)}</span></div>`;
     }
