@@ -62,7 +62,7 @@ export function loadingPlaceholder(text) {
 // The whole tab bar + one panel per tab, GENUINELY the same markup/switch
 // logic for every detail window (#243, live feedback: the window itself —
 // tabs included — needs to be one template, not just the header). Steam
-// passes 2-4 tabs (Info always, Logros/Cromos/Cheats when the game has
+// passes 2-3 tabs (Info always, Logros/Cromos when the game has
 // that data); GOG passes just Info — the switcher below works the same
 // either way, including the degenerate one-tab case. `right: true` pushes a
 // tab to the far end of the bar — for tabs that aren't about the game's own

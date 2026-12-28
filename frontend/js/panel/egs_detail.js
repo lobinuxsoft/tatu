@@ -17,7 +17,7 @@ import {
 } from "./detail_template.js";
 
 // Same shared window template Steam/GOG's detail views use (#243). Just an
-// "Info" tab plus "Arte" — no Logros/Cromos/Cheats (real Steam APIs GOG/EGS
+// "Info" tab plus "Arte" — no Logros/Cromos (real Steam APIs GOG/EGS
 // have no equivalent of). Description, screenshots and trailer load after
 // the window opens (#347), from Epic's own store page or, when the game is
 // also on Steam under the exact same title, from Steam.

@@ -73,8 +73,6 @@ jobs:
           - target: linux-amd64
             os: ubuntu-latest
             binary: tatu-tracker
-          # Tracker only: the cheat runtime sits behind cfg(unix) until
-          # tatu-win lands (#181).
           - target: windows-amd64
             os: windows-latest
             binary: tatu-tracker.exe
@@ -548,7 +546,7 @@ jobs:
             |------|-------------|
             | `tatu-tracker-linux-amd64.tar.gz` | Linux binary |
             | `Tatu.AppImage` | Linux AppImage (auto-install support) |
-            | `tatu-tracker-windows-amd64.zip` | Windows binary (tracker only — cheats are Linux-only for now) |
+            | `tatu-tracker-windows-amd64.zip` | Windows binary |
             | `checksums-sha256.txt` | SHA-256 checksums |
             | `*.minisig` | minisign signatures checked by the app's updater |
           files: release/*

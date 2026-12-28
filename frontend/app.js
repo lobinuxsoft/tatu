@@ -17,12 +17,6 @@ import { installUpdater, checkForUpdates } from "./js/updater.js";
 initTheme();
 
 async function init() {
-  try {
-    state.cheatsSupported = await invoke("cheats_supported");
-  } catch (_) {
-    state.cheatsSupported = false;
-  }
-
   // Before get_state: if the library fails to load, the help panel is exactly
   // where the user goes to find out what they were supposed to configure.
   fillHelpPanel();
@@ -75,20 +69,9 @@ async function init() {
   }
 }
 
-// The help panel states two things this build cannot know at author time:
-// whether cheats exist on this platform, and where state.json really lives.
+// The help panel shows where state.json really lives, which this build cannot
+// know at author time.
 async function fillHelpPanel() {
-  const cheats = document.getElementById("helpCheats");
-  if (cheats) {
-    cheats.innerHTML = state.cheatsSupported
-      ? 'Cada juego tiene una pestaña <strong>Cheats</strong> donde podés importar una tabla ' +
-        '<code>.CT</code> de Cheat Engine y activar sus opciones. Sólo aplica sobre un proceso ' +
-        'que arrancaste vos, y los juegos con anti-cheat quedan fuera a propósito.'
-      : 'No disponibles en esta plataforma. El motor de cheats corre sobre <code>ptrace</code>, ' +
-        'que no existe en Windows — por eso la pestaña no aparece. Está en camino un backend ' +
-        'nativo de Windows.';
-  }
-
   try {
     const path = await invoke("state_path");
     for (const id of ["helpStatePath", "settingsStatePath"]) {

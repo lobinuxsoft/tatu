@@ -2,7 +2,6 @@ import { state } from "../state.js";
 import { getCurrentWindow } from "../tauri.js";
 import { startLoading, clearLoadingTasks } from "../loading.js";
 import { loadGameDetails, loadAchievements, loadCards } from "./loaders.js";
-import { loadCheats } from "./cheats_view.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
 import { gameNativeTabHtml, installGameNativeTab } from "./gamenative_tab.js";
 import { pcTabHtml, installPcTab } from "./pc_tab.js";
@@ -31,9 +30,6 @@ export function renderDetail(gameId) {
   if (g.has_cards) {
     tabs.push({ key: "cromos", label: "Cromos", initialHtml: loadingPlaceholder("Cargando inventario de Steam (puede tardar unos segundos)...") });
   }
-  if (state.cheatsSupported) {
-    tabs.push({ key: "cheats", label: "Cheats", initialHtml: loadingPlaceholder("Cargando cheats...") });
-  }
   tabs.push({ key: "arte", label: "Arte", initialHtml: artworkTabHtml() });
   tabs.push({ key: "pc", label: "PC", right: true, initialHtml: pcTabHtml() });
   tabs.push({ key: "gamenative", label: "GameNative", right: true, initialHtml: gameNativeTabHtml() });
@@ -57,5 +53,4 @@ export function renderDetail(gameId) {
   loadGameDetails(gameId);
   loadAchievements(gameId);
   if (g.has_cards) { startLoading("cromos"); loadCards(gameId); }
-  if (state.cheatsSupported) loadCheats(gameId);
 }

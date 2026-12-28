@@ -1,8 +1,7 @@
 //! Edit a Steam launch-options string without clobbering whatever the user
-//! already had there: merge `winhttp=n,b` (the Mono collector), add or remove
-//! any DLL's override (OptiScaler under a proxy name Proton doesn't already
-//! load native), set or remove an environment variable (GE-Proton's
-//! `PROTON_DLSS_UPGRADE`).
+//! already had there: add or remove a DLL's override (OptiScaler under a proxy
+//! name Proton doesn't already load native), set or remove an environment
+//! variable (GE-Proton's `PROTON_DLSS_UPGRADE`).
 //!
 //! Steam launch options are a free-form shell prefix around `%command%`, and
 //! Steam runs them through a shell: a `;` outside quotes ends the command
@@ -13,21 +12,8 @@
 
 use std::ops::Range;
 
-/// The DLL override the Mono collector needs: load our native `winhttp.dll`
-/// before the builtin (`n` = native, `b` = builtin).
-const WINHTTP_ENTRY: &str = "winhttp=n,b";
 const OVERRIDE_KEY: &str = "WINEDLLOVERRIDES=";
 const COMMAND: &str = "%command%";
-
-/// Return the launch-options string that has `winhttp=n,b` applied, or `None`
-/// if `existing` already lists winhttp (idempotent no-op).
-pub fn merge_winhttp(existing: &str) -> Option<String> {
-    let trimmed = existing.trim();
-    if override_mode(trimmed, "winhttp").is_some() {
-        return None;
-    }
-    Some(insert_entry(trimmed, WINHTTP_ENTRY))
-}
 
 /// What asking for `<dll>=n,b` found.
 #[derive(Debug, PartialEq, Eq)]
@@ -41,8 +27,9 @@ pub enum AddOverride {
     Conflict(String),
 }
 
-/// Add `<dll>=n,b` (`dll` without `.dll`) unless the list already mentions
-/// that DLL, alone or grouped (`dxgi,d3d11=n,b`), in any case.
+/// Add `<dll>=n,b` (`dll` without `.dll`; `n` = native, `b` = Wine's own
+/// builtin) unless the list already mentions that DLL, alone or grouped
+/// (`dxgi,d3d11=n,b`), in any case.
 pub fn add_override(existing: &str, dll: &str) -> AddOverride {
     let trimmed = existing.trim();
     match override_mode(trimmed, dll) {
@@ -266,18 +253,23 @@ fn env_tokens(s: &str) -> Vec<(usize, usize)> {
 mod tests {
     use super::*;
 
+    /// `existing` with `winhttp=n,b` added.
+    fn with_winhttp(existing: &str) -> String {
+        match add_override(existing, "winhttp") {
+            AddOverride::Added(s) => s,
+            other => panic!("expected the entry added, got {other:?}"),
+        }
+    }
+
     #[test]
     fn empty_gets_full_override() {
-        assert_eq!(
-            merge_winhttp("").unwrap(),
-            "WINEDLLOVERRIDES=winhttp=n,b %command%"
-        );
+        assert_eq!(with_winhttp(""), "WINEDLLOVERRIDES=winhttp=n,b %command%");
     }
 
     #[test]
     fn whitespace_only_treated_as_empty() {
         assert_eq!(
-            merge_winhttp("   ").unwrap(),
+            with_winhttp("   "),
             "WINEDLLOVERRIDES=winhttp=n,b %command%"
         );
     }
@@ -285,24 +277,27 @@ mod tests {
     #[test]
     fn already_present_is_noop() {
         assert_eq!(
-            merge_winhttp("WINEDLLOVERRIDES=winhttp=n,b %command%"),
-            None
+            add_override("WINEDLLOVERRIDES=winhttp=n,b %command%", "winhttp"),
+            AddOverride::AlreadyNative
         );
         assert_eq!(
-            merge_winhttp("WINEDLLOVERRIDES=\"dxgi=n,b;winhttp=n,b\" %command%"),
-            None
+            add_override(
+                "WINEDLLOVERRIDES=\"dxgi=n,b;winhttp=n,b\" %command%",
+                "winhttp"
+            ),
+            AddOverride::AlreadyNative
         );
         // Grouped, and in another case: still there.
         assert_eq!(
-            merge_winhttp("WINEDLLOVERRIDES=\"dxgi,WINHTTP=n,b\" %command%"),
-            None
+            add_override("WINEDLLOVERRIDES=\"dxgi,WINHTTP=n,b\" %command%", "winhttp"),
+            AddOverride::AlreadyNative
         );
     }
 
     #[test]
     fn prepends_when_no_override_present() {
         assert_eq!(
-            merge_winhttp("PROTON_FSR4_UPGRADE=1 %command%").unwrap(),
+            with_winhttp("PROTON_FSR4_UPGRADE=1 %command%"),
             "WINEDLLOVERRIDES=winhttp=n,b PROTON_FSR4_UPGRADE=1 %command%"
         );
     }
@@ -312,7 +307,7 @@ mod tests {
     #[test]
     fn options_without_command_stay_arguments() {
         assert_eq!(
-            merge_winhttp("-dx12 -skipintro").unwrap(),
+            with_winhttp("-dx12 -skipintro"),
             "WINEDLLOVERRIDES=winhttp=n,b %command% -dx12 -skipintro"
         );
         assert_eq!(
@@ -326,11 +321,11 @@ mod tests {
     #[test]
     fn merges_into_unquoted_override() {
         assert_eq!(
-            merge_winhttp("WINEDLLOVERRIDES=dxgi=n,b SteamDeck=0 %command%").unwrap(),
+            with_winhttp("WINEDLLOVERRIDES=dxgi=n,b SteamDeck=0 %command%"),
             "WINEDLLOVERRIDES=\"dxgi=n,b;winhttp=n,b\" SteamDeck=0 %command%"
         );
         assert_eq!(
-            merge_winhttp("WINEDLLOVERRIDES='dinput8=n,b' %command%").unwrap(),
+            with_winhttp("WINEDLLOVERRIDES='dinput8=n,b' %command%"),
             "WINEDLLOVERRIDES='dinput8=n,b;winhttp=n,b' %command%"
         );
     }
@@ -338,7 +333,7 @@ mod tests {
     #[test]
     fn merges_into_quoted_override() {
         assert_eq!(
-            merge_winhttp("WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b\" %command%").unwrap(),
+            with_winhttp("WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b\" %command%"),
             "WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b;winhttp=n,b\" %command%"
         );
     }
@@ -346,7 +341,7 @@ mod tests {
     #[test]
     fn only_a_whole_token_before_the_command_counts() {
         assert_eq!(
-            merge_winhttp("PROTON_WINEDLLOVERRIDES=x %command%").unwrap(),
+            with_winhttp("PROTON_WINEDLLOVERRIDES=x %command%"),
             "WINEDLLOVERRIDES=winhttp=n,b PROTON_WINEDLLOVERRIDES=x %command%"
         );
         assert_eq!(
@@ -490,7 +485,7 @@ mod tests {
     #[test]
     fn merges_into_empty_quoted_override() {
         assert_eq!(
-            merge_winhttp("WINEDLLOVERRIDES=\"\" %command%").unwrap(),
+            with_winhttp("WINEDLLOVERRIDES=\"\" %command%"),
             "WINEDLLOVERRIDES=\"winhttp=n,b\" %command%"
         );
     }

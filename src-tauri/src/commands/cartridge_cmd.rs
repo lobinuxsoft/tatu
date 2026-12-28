@@ -556,7 +556,7 @@ pub async fn ensure_symlinks(mount_point: String) -> Result<cartridge::SymlinksO
 /// Forces `app_id` onto Proton in Steam's own `config.vdf` — needed when
 /// Steam installed the app's native Linux build onto the cartridge instead
 /// of the Windows one it actually needs (#206). Requires Steam closed, same
-/// constraint `set_winhttp_override` already has for the same reason
+/// constraint every edit of a game's launch options has, for the same reason
 /// (Steam rewrites its own config files on exit).
 #[cfg(unix)]
 #[tauri::command]
