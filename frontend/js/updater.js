@@ -1,7 +1,7 @@
 import { invoke, listen, opener } from "./tauri.js";
 import { cancelScope } from "./downloads.js";
 
-// "Hay una versión nueva de Tatu" banner + the Settings button. The backend
+// "Hay una versión nueva de Tatu" banner + the button in Ajustes. The backend
 // (update_cmd.rs / tatu-updater) does the GitHub lookup, the download, the
 // SHA-256 check and the swap; this only shows it.
 
@@ -83,7 +83,7 @@ function forget(key) {
 }
 const autoCheckEnabled = () => recall(AUTO_KEY) !== false;
 
-/// `manual`: from the Settings button, which reports every outcome (including
+/// `manual`: from the button in Ajustes, which reports every outcome (including
 /// "ya tenés la última"). The automatic check at start stays silent unless
 /// there is something new.
 export async function checkForUpdates({ manual = false } = {}) {

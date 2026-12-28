@@ -1,17 +1,19 @@
 import { invoke, getVersion, listen } from "./js/tauri.js";
 import { state } from "./js/state.js";
-import { fold } from "./js/utils.js";
+import { esc, fold } from "./js/utils.js";
 import { renderSteam } from "./js/render/steam.js";
 import { renderNonSteam } from "./js/render/nonsteam.js";
 import { renderGog } from "./js/render/gog.js";
 import { renderEgs } from "./js/render/egs.js";
 import { installExternalLinks } from "./js/links.js";
-import { openImportModal, closeImportModal } from "./js/modals/import.js";
+import { closeImportModal } from "./js/modals/import.js";
 import { installReport } from "./js/modals/report.js";
 import { installModalA11y, installRowKeys } from "./js/modals/a11y.js";
-import { doSync, doSyncNonSteam, doScanSizes, doFetchAllDrm, doFetchAllDetails, doFetchGogLibrary, doFetchEgsLibrary, doFetchAllEgsDrm, doScanCartridges, refreshInstalled } from "./js/actions.js";
+import { refreshInstalled, renderSubtitle, syncSteam } from "./js/actions.js";
+import { installJobBar } from "./js/job.js";
+import { installRefreshMenu } from "./js/refresh_menu.js";
 import { saveCompleted, onCompletedElsewhere } from "./js/completed.js";
-import { loadSettingsUI, checkConfigWarning, installSettingsHandlers } from "./js/settings.js";
+import { goToAccount, loadSettingsUI, installSettingsHandlers } from "./js/settings.js";
 import { installTabKeys, selectTab } from "./js/tabs.js";
 import { initTheme, installThemeSwitcher } from "./js/themes.js";
 import { openCartridgeManagePanel } from "./js/panel/cartridge_manage.js";
@@ -41,10 +43,7 @@ async function init() {
     state.egsDrmCache = data.egs_drm_cache || {};
     await refreshInstalled();
 
-    loadSettingsUI(
-      data.steam_api_key, data.steam_id, data.steamgriddb_api_key,
-      data.pcgw_username, data.pcgw_bot_password, data.gog_connected, data.egs_connected,
-    );
+    loadSettingsUI(data);
 
     if (!data.steam_id) {
       try {
@@ -52,7 +51,6 @@ async function init() {
         if (detectedId) document.getElementById("cfgSteamId").value = detectedId;
       } catch (_) {}
     }
-    checkConfigWarning();
 
     try {
       const favIds = await invoke("get_steam_favorites");
@@ -61,14 +59,15 @@ async function init() {
       state.favorites = new Set();
     }
 
-    document.getElementById("subtitle").textContent = state.G.length + " juegos Steam + " + state.NS.length + " Non-Steam";
-    if (state.G.length > 0) renderSteam();
-    else if (state.hasConfig) await doSync();
+    state.loaded = true;
+    renderSubtitle();
+    renderSteam();
     renderNonSteam();
     renderGog();
     renderEgs();
+    if (!state.G.length && state.hasConfig) syncSteam();
   } catch (e) {
-    document.getElementById("content").innerHTML = '<div class="loading" style="color:var(--danger)">Error: ' + e + '</div>';
+    document.getElementById("content").innerHTML = '<div class="loading" style="color:var(--danger)">No pude leer tu biblioteca: ' + esc(e) + '</div>';
   }
 }
 
@@ -99,23 +98,11 @@ tabBar.addEventListener("click", e => {
   if (tab.dataset.tab === "cartridge") openCartridgeManagePanel();
 });
 
-// --- Sync / action buttons ---
-document.getElementById("syncBtn").addEventListener("click", () => {
-  if (!state.hasConfig) {
-    document.getElementById("syncInfo").textContent = "Configurá API Key y Steam ID en Settings primero.";
-    return;
-  }
-  doSync();
+document.addEventListener("click", e => {
+  const account = e.target.closest("[data-account]")?.dataset.account;
+  if (account) goToAccount(account);
 });
-document.getElementById("nsSyncBtn").addEventListener("click", doSyncNonSteam);
-document.getElementById("gogTabSyncBtn").addEventListener("click", doFetchGogLibrary);
-document.getElementById("egsTabSyncBtn").addEventListener("click", doFetchEgsLibrary);
-document.getElementById("egsDrmBtn").addEventListener("click", doFetchAllEgsDrm);
-document.getElementById("drmBtn").addEventListener("click", doFetchAllDrm);
-document.getElementById("detailsBtn").addEventListener("click", doFetchAllDetails);
-document.getElementById("sizeBtn").addEventListener("click", doScanSizes);
-document.getElementById("cartScanBtn").addEventListener("click", doScanCartridges);
-document.getElementById("importBtn").addEventListener("click", openImportModal);
+
 document.getElementById("importClose").addEventListener("click", closeImportModal);
 document.getElementById("importOverlay").addEventListener("click", e => {
   if (e.target.id === "importOverlay") closeImportModal();
@@ -316,6 +303,8 @@ async function refreshLibrary() {
 }
 
 installSettingsHandlers();
+installJobBar();
+installRefreshMenu();
 installThemeSwitcher();
 installExternalLinks();
 installReport();

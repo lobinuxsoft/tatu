@@ -1,7 +1,19 @@
 import { state, TL, TC } from "../state.js";
 import { esc, formatBytes, gCat } from "../utils.js";
 import { renderDrmInlineBadge } from "../panel/drm_view.js";
+import { emptyLibrary, markEmpty } from "./empty.js";
 import { buildGameRow, matchesQuery, passesInstalled, renderInstalledToggle, renderLetterGroupedList } from "./game_list.js";
+
+const FIRST_TIME_HTML = emptyLibrary(
+  "Traé tu biblioteca",
+  "Con Steam alcanza para empezar: hace falta una API key gratis. GOG y Epic se suman cuando quieras.",
+  ["Conectar Steam", "account", "steam"],
+);
+const EMPTY_HTML = emptyLibrary(
+  "Todavía no hay juegos de Steam",
+  "Tu cuenta ya está puesta. Si no aparecen, revisá que el Steam ID sea el tuyo y que la API key siga activa.",
+  ["Actualizar todo", "refresh", "all"],
+);
 
 export function renderSteam() {
   const content = document.getElementById("content");
@@ -62,6 +74,14 @@ export function renderSteam() {
     });
   }
 
+  markEmpty(content, !state.G.length);
+  if (!state.G.length) {
+    nav.innerHTML = "";
+    // Until the saved library is read, the page's own spinner stays.
+    if (state.loaded) content.innerHTML = state.hasConfig ? EMPTY_HTML : FIRST_TIME_HTML;
+    return;
+  }
+
   content.innerHTML = "";
 
   if (sortByDuration) {
@@ -82,7 +102,7 @@ export function renderSteam() {
     });
   }
 
-  if (vis === 0 && state.G.length > 0) {
+  if (vis === 0) {
     content.innerHTML = '<div class="loading" style="color:var(--fg-dim)">No hay juegos con estos filtros.</div>';
   }
   const pct = vis ? Math.round(comp / vis * 100) : 0;
