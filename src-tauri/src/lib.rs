@@ -16,6 +16,7 @@ mod hltb;
 mod installed;
 mod inventory;
 mod issue_report;
+mod lookups;
 mod non_steam_lookup;
 mod pc;
 mod shortcuts;
@@ -38,6 +39,7 @@ macro_rules! tracker_handler {
     ($($extra:path),* $(,)?) => {
         tauri::generate_handler![
             downloads::cancel_download,
+            lookups::cancel_lookup,
             commands::state_cmd::get_state,
             commands::state_cmd::get_game_context,
             commands::state_cmd::save_settings,
@@ -188,6 +190,7 @@ pub fn run() {
         .manage(commands::window_cmd::DetailTarget::default())
         .manage(commands::android_cmd::AndroidSendCancel::default())
         .manage(std::sync::Arc::new(downloads::Downloads::default()))
+        .manage(lookups::Lookups::default())
         .manage(commands::pc_cmd::PcBusy::default())
         .manage(commands::android_perf_cmd::PerfTarget::default())
         .manage(commands::android_perf_cmd::PerfRecorder::default())

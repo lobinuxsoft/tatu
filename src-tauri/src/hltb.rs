@@ -153,10 +153,17 @@ fn get_auth() -> Result<(String, String, String, String, String), String> {
     Ok(result)
 }
 
+/// A store title the way HowLongToBeat writes it: without "™" and the like,
+/// which it doesn't have and would match nothing.
+fn plain_title(name: &str) -> String {
+    name.replace(['™', '®', '©'], " ")
+}
+
 /// Search HowLongToBeat for a game by name.
 pub fn search(game_name: &str) -> Result<Vec<HltbResult>, String> {
     let (_endpoint, token, key, value, search_url) = get_auth()?;
-    let terms: Vec<&str> = game_name.split_whitespace().collect();
+    let title = plain_title(game_name);
+    let terms: Vec<&str> = title.split_whitespace().collect();
 
     let mut payload = serde_json::json!({
         "searchType": "games",
@@ -236,4 +243,18 @@ pub fn search(game_name: &str) -> Result<Vec<HltbResult>, String> {
         .collect();
 
     Ok(results)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_title_drops_trademark_signs() {
+        let title = plain_title("NieR:Automata™");
+        assert_eq!(
+            title.split_whitespace().collect::<Vec<_>>(),
+            ["NieR:Automata"]
+        );
+    }
 }

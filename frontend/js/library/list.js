@@ -48,7 +48,7 @@ export function renderList(contentEl, entries) {
   if (state.view.order !== "name") {
     const missing = order.column ? entries.filter(e => order.of(e) === null).length : 0;
     contentEl.innerHTML =
-      (missing ? `<p class="lib-note">${missing} de estos juegos todavía no tienen duración y van al final. En los de Steam se busca sola al abrir su ficha.</p>` : "") +
+      (missing ? `<p class="lib-note">${missing} de estos juegos todavía no tienen duración y van al final. En los de Steam se trae con «Buscar datos que faltan», en Actualizar.</p>` : "") +
       table(lengthOrder.column, `<tbody>${rows(entries)}</tbody>`);
     return;
   }

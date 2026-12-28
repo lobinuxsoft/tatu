@@ -1,7 +1,7 @@
 use tauri::{Manager, State};
 
 use crate::SharedState;
-use crate::{achievements, hltb, inventory, steam};
+use crate::{achievements, hltb, inventory, non_steam_lookup, steam};
 
 #[tauri::command]
 pub async fn get_game_details(
@@ -140,7 +140,7 @@ pub async fn search_hltb(
         .await
         .map_err(|e| e.to_string())??;
 
-    let best = result.into_iter().next();
+    let best = non_steam_lookup::best_hltb_match(result, &game_name);
 
     if let Some(ref entry) = best {
         let mut s = state.lock().map_err(|e| e.to_string())?;
