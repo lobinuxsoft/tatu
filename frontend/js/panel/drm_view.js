@@ -43,6 +43,13 @@ export function renderDrmInlineBadge(info) {
   return `<span class="drm-inline tag ${cls}"${tipAttr}>${icon} ${label}</span>`;
 }
 
+// The library only names a protection that ties the game to its store.
+export function drmListNote(info) {
+  if (info?.status?.kind !== "third_party") return "";
+  const vendors = (info.status.vendors || []).join(", ") || "Protección de terceros";
+  return `<em class="is-locked" title="${esc(drmImpactTooltip(info))}">${esc(vendors)}</em>`;
+}
+
 function renderDrmExplanation(info) {
   if (!info) return "";
   const affects = info.affects_copy;

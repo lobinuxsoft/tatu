@@ -98,15 +98,14 @@ const THIS_PC = {
     await refreshInstalled();
     const sizes = await invoke("scan_sizes");
     for (const s of sizes) state.sizeCache[s.app_id] = s;
-    const apps = await invoke("list_all_cartridge_apps");
-    state.cartridgeCache = new Set(apps.map(a => `${a.source}:${a.app_id}`));
+    await readCartridges();
     renderSteam();
     renderGog();
     renderEgs();
     const local = sizes.filter(s => s.source && s.source.kind === "local_manifest");
     const bytes = local.reduce((sum, s) => sum + (s.bytes || 0), 0);
     return `${local.length} instalados de Steam${bytes ? ` (${formatBytes(bytes)})` : ""}` +
-      (apps.length ? `, ${games(apps.length)} en cartuchos` : "");
+      (state.cartridgeCache.size ? `, ${games(state.cartridgeCache.size)} en cartuchos` : "");
   },
 };
 
@@ -174,5 +173,17 @@ export async function refreshInstalled() {
   try {
     const found = await invoke("installed_games");
     state.installed = { steam: new Set(found.steam), gog: new Set(found.gog), egs: new Set(found.egs) };
+  } catch (_) {}
+}
+
+async function readCartridges() {
+  const apps = await invoke("list_all_cartridge_apps");
+  state.cartridgeCache = new Set(apps.map(a => `${a.source}:${a.app_id}`));
+}
+
+// The games on the cartridges connected right now, with the same best effort.
+export async function refreshCartridges() {
+  try {
+    await readCartridges();
   } catch (_) {}
 }
