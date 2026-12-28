@@ -9,6 +9,7 @@ import { openImportModal, closeImportModal } from "./js/modals/import.js";
 import { installReport } from "./js/modals/report.js";
 import { installModalA11y } from "./js/modals/a11y.js";
 import { doSync, doSyncNonSteam, doScanSizes, doFetchAllDrm, doFetchAllDetails, doFetchGogLibrary, doFetchEgsLibrary, doFetchAllEgsDrm, doScanCartridges, refreshInstalled } from "./js/actions.js";
+import { saveCompleted, onCompletedElsewhere } from "./js/completed.js";
 import { loadSettingsUI, checkConfigWarning, installSettingsHandlers } from "./js/settings.js";
 import { initTheme, installThemeSwitcher } from "./js/themes.js";
 import { openCartridgeManagePanel } from "./js/panel/cartridge_manage.js";
@@ -151,28 +152,32 @@ document.querySelectorAll(".inst-row").forEach(row => row.addEventListener("clic
 }));
 
 // --- Completed checkboxes ---
+// Keyed by the row checkbox's `data-list`.
+const COMPLETED = {
+  steam: { source: "steam", set: "completed", render: renderSteam },
+  nonsteam: { source: "non_steam", set: "completedNS", render: renderNonSteam },
+  gog: { source: "gog", set: "completedGog", render: renderGog },
+  egs: { source: "egs", set: "completedEgs", render: renderEgs },
+};
+function showCompleted({ set, render }, id, done) {
+  if (done) state[set].add(id); else state[set].delete(id);
+  render();
+}
 document.addEventListener("change", async e => {
-  if (e.target.type === "checkbox" && e.target.dataset.id) {
-    const id = parseInt(e.target.dataset.id, 10);
-    const list = e.target.dataset.list;
-    if (list === "steam") {
-      if (e.target.checked) state.completed.add(id); else state.completed.delete(id);
-      renderSteam();
-      await invoke("save_completed", { completed: [...state.completed] });
-    } else if (list === "nonsteam") {
-      if (e.target.checked) state.completedNS.add(id); else state.completedNS.delete(id);
-      renderNonSteam();
-      await invoke("save_completed_nonsteam", { completed: [...state.completedNS] });
-    } else if (list === "gog") {
-      if (e.target.checked) state.completedGog.add(id); else state.completedGog.delete(id);
-      renderGog();
-      await invoke("save_completed_gog", { completed: [...state.completedGog] });
-    } else if (list === "egs") {
-      if (e.target.checked) state.completedEgs.add(id); else state.completedEgs.delete(id);
-      renderEgs();
-      await invoke("save_completed_egs", { completed: [...state.completedEgs] });
-    }
+  const list = e.target.type === "checkbox" && e.target.dataset.id && COMPLETED[e.target.dataset.list];
+  if (!list) return;
+  const id = parseInt(e.target.dataset.id, 10);
+  const done = e.target.checked;
+  showCompleted(list, id, done);
+  try {
+    await saveCompleted(list.source, id, done);
+  } catch (_) {
+    showCompleted(list, id, !done);
   }
+});
+onCompletedElsewhere(({ source, id, done }) => {
+  const list = Object.values(COMPLETED).find(l => l.source === source);
+  if (list) showCompleted(list, id, done);
 });
 
 // --- Search + letter nav + row click ---

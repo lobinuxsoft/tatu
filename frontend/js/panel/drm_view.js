@@ -27,7 +27,7 @@ function drmImpactTooltip(info) {
   return impact + explanation;
 }
 
-export function renderDrmBadge(info) {
+function renderDrmBadge(info) {
   const { icon, label, cls } = drmStatusLabel(info);
   const inner = icon ? `${icon} ${label}` : label;
   return `<span class="tag ${cls}">${inner}</span>`;
@@ -43,7 +43,7 @@ export function renderDrmInlineBadge(info) {
   return `<span class="drm-inline tag ${cls}"${tipAttr}>${icon} ${label}</span>`;
 }
 
-export function renderDrmExplanation(info) {
+function renderDrmExplanation(info) {
   if (!info) return "";
   const affects = info.affects_copy;
   const cls = affects
@@ -75,14 +75,63 @@ function gogSearchUrl(name) {
   return "https://www.gog.com/en/games?query=" + encodeURIComponent(name || "");
 }
 
-export function renderPreservabilityBlock(info, gameName) {
+function renderPreservabilityBlock(info) {
   if (!info || info.source === DRM_UNAVAILABLE_SOURCE) return "";
   const p = preservabilityInfo(info);
   const hint = info.preservability_hint || "";
-  let extra = "";
-  if (p.key === "alternative" && gameName) {
-    const url = gogSearchUrl(gameName);
-    extra = `<div class="pres-action"><a href="${esc(url)}">\u{1F517} Buscar en GOG</a></div>`;
+  return `<div class="pres-block ${p.cls}"><div class="pres-heading">${p.heading}</div><div class="pres-text">${esc(hint)}</div></div>`;
+}
+
+// "¿Lo puedo jugar en otra PC?": the answer first, in plain words; what the
+// sources said (badge, impact, technical hint) folded below it.
+export function renderPortability(info, gameName) {
+  const { tone, answer, why } = portabilityAnswer(info);
+  const gog = info && info.preservability && info.preservability.kind === "alternative" && gameName
+    ? ` <a href="${esc(gogSearchUrl(gameName))}">Buscarlo en GOG</a>`
+    : "";
+  return {
+    tone,
+    html:
+      `<p><b>${answer}</b> ${esc(why)}${gog}</p>` +
+      `<details class="detail-desc-toggle"><summary>Ver el detalle de la protección</summary>` +
+      `<div class="drm-detail-value"><div>${renderDrmBadge(info)}</div>${renderDrmExplanation(info)}` +
+      `${renderPreservabilityBlock(info)}</div></details>`,
+  };
+}
+
+function portabilityAnswer(info) {
+  if (!info || info.source === DRM_UNAVAILABLE_SOURCE) {
+    return {
+      tone: "",
+      answer: "No lo pude averiguar.",
+      why: (info && info.explanation) || "No hubo respuesta de PCGamingWiki.",
+    };
   }
-  return `<div class="pres-block ${p.cls}"><div class="pres-heading">${p.heading}</div><div class="pres-text">${esc(hint)}</div>${extra}</div>`;
+  const vendors = ((info.status && info.status.vendors) || []).join(", ");
+  switch (info.preservability && info.preservability.kind) {
+    case "trivial":
+      return { tone: "ok", answer: "Sí, tal cual.", why: "No tiene protección: alcanza con copiarlo." };
+    case "easy":
+      return {
+        tone: "ok",
+        answer: "Sí, desde el cartucho.",
+        why: "Solo usa la protección de Steam. Tatu lo prepara para andar sin el cliente de Steam.",
+      };
+    case "removed":
+      return { tone: "ok", answer: "Sí.", why: "La versión actual ya no trae la protección que tenía." };
+    case "alternative":
+      return {
+        tone: "warn",
+        answer: info.affects_copy ? "Esta copia no." : "De esta copia no se sabe.",
+        why: "En GOG se vende sin protección.",
+      };
+    case "hard":
+      return {
+        tone: "warn",
+        answer: "No sin la tienda.",
+        why: `${vendors ? `Trae ${vendors}` : "Trae una protección propia"}: en la otra PC vas a necesitar tu cuenta.`,
+      };
+    default:
+      return { tone: "", answer: "Todavía no se sabe.", why: "Ninguna fuente tiene datos de este juego." };
+  }
 }

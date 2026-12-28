@@ -4,8 +4,12 @@ import { esc, formatBytes } from "../utils.js";
 import { openEgsCartridgeModal } from "../modals/egs_cartridge.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
 import { pcTabHtml, installPcTab } from "./pc_tab.js";
+import { installDetailActions } from "./detail_actions.js";
 import { loadEgsDrm } from "./loaders.js";
 import {
+  answerBlock,
+  figuresShell,
+  setFigure,
   detailHeaderShell,
   headerImg,
   infoRow,
@@ -17,7 +21,7 @@ import {
 } from "./detail_template.js";
 
 // Same shared window template Steam/GOG's detail views use (#243). Just an
-// "Info" tab plus "Arte" — no Logros/Cromos (real Steam APIs GOG/EGS
+// "Resumen" tab plus "Arte" — no Logros/Cromos (real Steam APIs GOG/EGS
 // have no equivalent of). Description, screenshots and trailer load after
 // the window opens (#347), from Epic's own store page or, when the game is
 // also on Steam under the exact same title, from Steam.
@@ -27,14 +31,7 @@ export function renderEgsDetail(game) {
   // navigates to a different game while the PCGW request is in flight.
   state.panelGameId = egsViewId(game);
 
-  let infoHtml = `<div class="detail-info-row"><button class="cartridge-btn" id="egsCartridgeBtn">💾 Instalar en cartucho</button></div>`;
-  if (game.developers && game.developers.length) {
-    infoHtml += infoRow("Developer", esc(game.developers.join(", ")));
-  }
-  infoHtml += infoRow("Plataforma", "Epic Games Store");
-  infoHtml += infoRow("App name", esc(game.app_name));
-  infoHtml += infoRow("Peso de descarga", "Consultando...", "dpEgsSize");
-  infoHtml += infoRow("DRM", `<span style="color:#6e7681">Consultando...</span>`, "dpEgsDrm");
+  let infoHtml = answerBlock("¿Lo puedo jugar en otra PC?", `<p>Consultando...</p>`, { id: "dpEgsDrm" });
   // Collapsed by default, same as GOG's: store descriptions can be long
   // enough to push the gallery far below the fold.
   infoHtml +=
@@ -42,17 +39,19 @@ export function renderEgsDetail(game) {
     `<div id="dpEgsDesc">${loadingPlaceholder("Cargando descripción...")}</div></details>` +
     `<div id="dpEgsTrailer"></div>` +
     `<div id="dpEgsShots"></div>` +
-    `<div id="dpEgsSources"></div>`;
+    `<div id="dpEgsSources"></div>` +
+    `<details class="detail-desc-toggle"><summary>Datos técnicos</summary>${infoRow("App name", esc(game.app_name))}</details>`;
 
   document.getElementById("detailContent").innerHTML =
-    detailHeaderShell(game.title, `<span>Epic Games Store</span>`, headerImg(game.background_url)) +
+    detailHeaderShell(game.title, `<span>Epic Games</span><span>${esc((game.developers || []).join(", "))}</span>`, headerImg(game.background_url)) +
+    figuresShell([{ id: "dpEgsSize", label: "Descarga" }]) +
     detailTabsShell([
-      { key: "info", label: "Info", initialHtml: infoHtml },
+      { key: "info", label: "Resumen", initialHtml: infoHtml },
       { key: "arte", label: "Arte", initialHtml: artworkTabHtml() },
-      { key: "pc", label: "PC", right: true, initialHtml: pcTabHtml() },
+      { key: "pc", label: "Gráficos", right: true, initialHtml: pcTabHtml() },
     ]);
   installDetailTabSwitcher();
-  document.getElementById("egsCartridgeBtn").onclick = () => openEgsCartridgeModal(game.id);
+  installDetailActions({ source: "egs", id: game.id, onCartridge: () => openEgsCartridgeModal(game.id) });
   installArtworkTabHandlers(game.id, game.title);
   installPcTab("egs", game.id);
 
@@ -67,16 +66,11 @@ export function renderEgsDetail(game) {
   invoke("egs_get_download_size", { appId: game.id })
     .then(info => {
       if (state.panelGameId !== egsViewId(game)) return;
-      const value = document.querySelector("#dpEgsSize .detail-info-value");
-      if (value) value.textContent = formatBytes(info.total_size);
+      setFigure("dpEgsSize", formatBytes(info.total_size));
     })
     .catch(e => {
       if (state.panelGameId !== egsViewId(game)) return;
-      const value = document.querySelector("#dpEgsSize .detail-info-value");
-      if (value) {
-        value.textContent = String(e);
-        value.style.color = "#484f58";
-      }
+      setFigure("dpEgsSize", null, String(e));
     });
 }
 

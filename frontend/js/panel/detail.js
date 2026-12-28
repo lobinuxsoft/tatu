@@ -1,11 +1,18 @@
 import { state } from "../state.js";
 import { getCurrentWindow } from "../tauri.js";
-import { startLoading, clearLoadingTasks } from "../loading.js";
 import { loadGameDetails, loadAchievements, loadCards } from "./loaders.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
 import { gameNativeTabHtml, installGameNativeTab } from "./gamenative_tab.js";
 import { pcTabHtml, installPcTab } from "./pc_tab.js";
-import { detailHeaderShell, detailTabsShell, installDetailTabSwitcher, loadingPlaceholder } from "./detail_template.js";
+import { openCartridgeModal } from "../modals/cartridge.js";
+import { installDetailActions } from "./detail_actions.js";
+import {
+  detailHeaderShell,
+  detailTabsShell,
+  figuresShell,
+  installDetailTabSwitcher,
+  loadingPlaceholder,
+} from "./detail_template.js";
 
 // Renders the detail view into `#detailContent`. Since #187 that container
 // lives in its own OS window (detail.html), not in a modal inside the main
@@ -21,23 +28,28 @@ export function renderDetail(gameId) {
   state.panelOpen = true;
   state.panelGameId = gameId;
 
-  const h = g.hours > 0 ? g.hours + "h" : "—";
-
   const tabs = [
-    { key: "info", label: "Info", initialHtml: loadingPlaceholder("Cargando info...") },
+    { key: "info", label: "Resumen", initialHtml: loadingPlaceholder("Cargando el resumen...") },
     { key: "logros", label: "Logros", initialHtml: loadingPlaceholder("Cargando logros...") },
   ];
   if (g.has_cards) {
     tabs.push({ key: "cromos", label: "Cromos", initialHtml: loadingPlaceholder("Cargando inventario de Steam (puede tardar unos segundos)...") });
   }
   tabs.push({ key: "arte", label: "Arte", initialHtml: artworkTabHtml() });
-  tabs.push({ key: "pc", label: "PC", right: true, initialHtml: pcTabHtml() });
-  tabs.push({ key: "gamenative", label: "GameNative", right: true, initialHtml: gameNativeTabHtml() });
+  tabs.push({ key: "pc", label: "Gráficos", right: true, initialHtml: pcTabHtml() });
+  tabs.push({ key: "gamenative", label: "Android", right: true, initialHtml: gameNativeTabHtml() });
 
   document.getElementById("detailContent").innerHTML =
-    detailHeaderShell(g.name, `<span>${h} jugadas</span><span id="dpMetaExtra"></span>`) +
+    detailHeaderShell(g.name, `<span>Steam</span><span id="dpMetaExtra"></span>`) +
+    figuresShell([
+      { id: "dpFigHours", label: "Jugado", value: g.hours > 0 ? `${g.hours} h` : "Sin jugar" },
+      { id: "dpFigStory", label: "Historia" },
+      { id: "dpFigAch", label: "Logros" },
+      { id: "dpFigScore", label: "Metacritic" },
+    ]) +
     detailTabsShell(tabs);
   installDetailTabSwitcher();
+  installDetailActions({ source: "steam", id: g.id, onCartridge: () => openCartridgeModal(g.id) });
   installArtworkTabHandlers(g.id, g.name);
   installGameNativeTab("steam", g.id, g.name);
   installPcTab("steam", g.id);
@@ -47,10 +59,9 @@ export function renderDetail(gameId) {
   // document.title does not reach the native title bar, so ask Tauri.
   getCurrentWindow().setTitle(g.name + " — Tatu").catch(() => {});
 
-  clearLoadingTasks();
-  startLoading("info");
-  startLoading("logros");
+  // Each part fills its own spot when it arrives; none of them holds up the
+  // rest of the window.
   loadGameDetails(gameId);
   loadAchievements(gameId);
-  if (g.has_cards) { startLoading("cromos"); loadCards(gameId); }
+  if (g.has_cards) loadCards(gameId);
 }
