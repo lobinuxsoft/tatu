@@ -26,10 +26,10 @@ fn reads_none_when_app_absent() {
 fn replaces_existing_value_preserving_rest() {
     let src = sample();
     let out =
-        set_launch_options(&src, "1507580", "WINEDLLOVERRIDES=winhttp=n,b %command%").unwrap();
+        set_launch_options(&src, "1507580", "WINEDLLOVERRIDES=version=n,b %command%").unwrap();
     assert_eq!(
         read_launch_options(&out, "1507580").unwrap().as_deref(),
-        Some("WINEDLLOVERRIDES=winhttp=n,b %command%")
+        Some("WINEDLLOVERRIDES=version=n,b %command%")
     );
     // The sibling app and its key are untouched.
     assert_eq!(read_launch_options(&out, "480").unwrap(), None);
@@ -39,10 +39,10 @@ fn replaces_existing_value_preserving_rest() {
 #[test]
 fn inserts_key_into_app_without_launch_options() {
     let out =
-        set_launch_options(&sample(), "480", "WINEDLLOVERRIDES=winhttp=n,b %command%").unwrap();
+        set_launch_options(&sample(), "480", "WINEDLLOVERRIDES=version=n,b %command%").unwrap();
     assert_eq!(
         read_launch_options(&out, "480").unwrap().as_deref(),
-        Some("WINEDLLOVERRIDES=winhttp=n,b %command%")
+        Some("WINEDLLOVERRIDES=version=n,b %command%")
     );
     // Existing key in that block survives.
     assert!(out.contains("\"LastPlayed\""));
@@ -55,12 +55,12 @@ fn creates_app_block_when_absent() {
     let out = set_launch_options(
         &sample(),
         "1145360",
-        "WINEDLLOVERRIDES=winhttp=n,b %command%",
+        "WINEDLLOVERRIDES=version=n,b %command%",
     )
     .unwrap();
     assert_eq!(
         read_launch_options(&out, "1145360").unwrap().as_deref(),
-        Some("WINEDLLOVERRIDES=winhttp=n,b %command%")
+        Some("WINEDLLOVERRIDES=version=n,b %command%")
     );
     // Pre-existing apps still resolve.
     assert_eq!(
@@ -230,13 +230,13 @@ fn round_trips_real_localconfig() {
     // Edit a synthetic, certainly-absent app id: must create a block, keep
     // the file balanced, and leave a pre-existing app readable.
     let edited =
-        set_launch_options(&src, "999999999", "WINEDLLOVERRIDES=winhttp=n,b %command%").unwrap();
+        set_launch_options(&src, "999999999", "WINEDLLOVERRIDES=version=n,b %command%").unwrap();
     tokenize(&edited).expect("edited file still balanced");
     assert_eq!(
         read_launch_options(&edited, "999999999")
             .unwrap()
             .as_deref(),
-        Some("WINEDLLOVERRIDES=winhttp=n,b %command%")
+        Some("WINEDLLOVERRIDES=version=n,b %command%")
     );
     if let Some(existing) = sampled {
         // The sampled app still resolves identically after the edit.

@@ -18,7 +18,7 @@
 ## What Tatu is NOT
 
 - **NOT a piracy tool.** No DRM cracking, no distribution, no multiplayer interaction. It only works on games already on your own drives and accounts.
-- **NOT a cheat tool.** It doesn't touch a running game's memory. Before swapping a game's DLLs (OptiScaler, DLSS), it warns if the game ships an anti-cheat, with no bypass attempts.
+- **NOT for online play.** Before swapping a game's DLLs (OptiScaler, DLSS), Tatu warns if the game ships an anti-cheat, and it never tries to bypass one.
 
 ## Platform support
 

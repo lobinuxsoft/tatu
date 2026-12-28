@@ -253,9 +253,9 @@ fn env_tokens(s: &str) -> Vec<(usize, usize)> {
 mod tests {
     use super::*;
 
-    /// `existing` with `winhttp=n,b` added.
-    fn with_winhttp(existing: &str) -> String {
-        match add_override(existing, "winhttp") {
+    /// `existing` with `version=n,b` added.
+    fn with_version(existing: &str) -> String {
+        match add_override(existing, "version") {
             AddOverride::Added(s) => s,
             other => panic!("expected the entry added, got {other:?}"),
         }
@@ -263,33 +263,33 @@ mod tests {
 
     #[test]
     fn empty_gets_full_override() {
-        assert_eq!(with_winhttp(""), "WINEDLLOVERRIDES=winhttp=n,b %command%");
+        assert_eq!(with_version(""), "WINEDLLOVERRIDES=version=n,b %command%");
     }
 
     #[test]
     fn whitespace_only_treated_as_empty() {
         assert_eq!(
-            with_winhttp("   "),
-            "WINEDLLOVERRIDES=winhttp=n,b %command%"
+            with_version("   "),
+            "WINEDLLOVERRIDES=version=n,b %command%"
         );
     }
 
     #[test]
     fn already_present_is_noop() {
         assert_eq!(
-            add_override("WINEDLLOVERRIDES=winhttp=n,b %command%", "winhttp"),
+            add_override("WINEDLLOVERRIDES=version=n,b %command%", "version"),
             AddOverride::AlreadyNative
         );
         assert_eq!(
             add_override(
-                "WINEDLLOVERRIDES=\"dxgi=n,b;winhttp=n,b\" %command%",
-                "winhttp"
+                "WINEDLLOVERRIDES=\"dxgi=n,b;version=n,b\" %command%",
+                "version"
             ),
             AddOverride::AlreadyNative
         );
         // Grouped, and in another case: still there.
         assert_eq!(
-            add_override("WINEDLLOVERRIDES=\"dxgi,WINHTTP=n,b\" %command%", "winhttp"),
+            add_override("WINEDLLOVERRIDES=\"dxgi,VERSION=n,b\" %command%", "version"),
             AddOverride::AlreadyNative
         );
     }
@@ -297,8 +297,8 @@ mod tests {
     #[test]
     fn prepends_when_no_override_present() {
         assert_eq!(
-            with_winhttp("PROTON_FSR4_UPGRADE=1 %command%"),
-            "WINEDLLOVERRIDES=winhttp=n,b PROTON_FSR4_UPGRADE=1 %command%"
+            with_version("PROTON_FSR4_UPGRADE=1 %command%"),
+            "WINEDLLOVERRIDES=version=n,b PROTON_FSR4_UPGRADE=1 %command%"
         );
     }
 
@@ -307,8 +307,8 @@ mod tests {
     #[test]
     fn options_without_command_stay_arguments() {
         assert_eq!(
-            with_winhttp("-dx12 -skipintro"),
-            "WINEDLLOVERRIDES=winhttp=n,b %command% -dx12 -skipintro"
+            with_version("-dx12 -skipintro"),
+            "WINEDLLOVERRIDES=version=n,b %command% -dx12 -skipintro"
         );
         assert_eq!(
             set_env("-dx12", "PROTON_DLSS_UPGRADE", Some("1")).unwrap(),
@@ -321,28 +321,28 @@ mod tests {
     #[test]
     fn merges_into_unquoted_override() {
         assert_eq!(
-            with_winhttp("WINEDLLOVERRIDES=dxgi=n,b SteamDeck=0 %command%"),
-            "WINEDLLOVERRIDES=\"dxgi=n,b;winhttp=n,b\" SteamDeck=0 %command%"
+            with_version("WINEDLLOVERRIDES=dxgi=n,b SteamDeck=0 %command%"),
+            "WINEDLLOVERRIDES=\"dxgi=n,b;version=n,b\" SteamDeck=0 %command%"
         );
         assert_eq!(
-            with_winhttp("WINEDLLOVERRIDES='dinput8=n,b' %command%"),
-            "WINEDLLOVERRIDES='dinput8=n,b;winhttp=n,b' %command%"
+            with_version("WINEDLLOVERRIDES='dinput8=n,b' %command%"),
+            "WINEDLLOVERRIDES='dinput8=n,b;version=n,b' %command%"
         );
     }
 
     #[test]
     fn merges_into_quoted_override() {
         assert_eq!(
-            with_winhttp("WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b\" %command%"),
-            "WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b;winhttp=n,b\" %command%"
+            with_version("WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b\" %command%"),
+            "WINEDLLOVERRIDES=\"dxgi=n,b;dinput8=n,b;version=n,b\" %command%"
         );
     }
 
     #[test]
     fn only_a_whole_token_before_the_command_counts() {
         assert_eq!(
-            with_winhttp("PROTON_WINEDLLOVERRIDES=x %command%"),
-            "WINEDLLOVERRIDES=winhttp=n,b PROTON_WINEDLLOVERRIDES=x %command%"
+            with_version("PROTON_WINEDLLOVERRIDES=x %command%"),
+            "WINEDLLOVERRIDES=version=n,b PROTON_WINEDLLOVERRIDES=x %command%"
         );
         assert_eq!(
             add_override("%command% WINEDLLOVERRIDES=winmm=n,b", "winmm"),
@@ -485,8 +485,8 @@ mod tests {
     #[test]
     fn merges_into_empty_quoted_override() {
         assert_eq!(
-            with_winhttp("WINEDLLOVERRIDES=\"\" %command%"),
-            "WINEDLLOVERRIDES=\"winhttp=n,b\" %command%"
+            with_version("WINEDLLOVERRIDES=\"\" %command%"),
+            "WINEDLLOVERRIDES=\"version=n,b\" %command%"
         );
     }
 }
