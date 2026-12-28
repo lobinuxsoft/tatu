@@ -34,7 +34,11 @@ export const state = {
   pf: "all",
   panelOpen: false,
   panelGameId: null,
+  // The saved library has been read: only then is "no games" an answer.
+  loaded: false,
   hasConfig: false,
+  gogConnected: false,
+  egsConnected: false,
 };
 
 export const TL = { tool: "Tool", mp: "MP", demo: "Demo" };

@@ -1,9 +1,19 @@
 import { state } from "../state.js";
 import { esc } from "../utils.js";
+import { emptyLibrary, markEmpty } from "./empty.js";
 import { buildGameRow, matchesQuery, passesInstalled, renderInstalledToggle, renderLetterGroupedList } from "./game_list.js";
 import { renderDrmInlineBadge } from "../panel/drm_view.js";
 
-const EMPTY_HTML = '<div class="empty-state">Conectá tu cuenta de Epic Games en <strong>Settings</strong> y dale a "Actualizar biblioteca".</div>';
+const CONNECT_HTML = emptyLibrary(
+  "Tus juegos de Epic Games",
+  "Conectá tu cuenta desde el navegador para verlos acá y llevarlos al cartucho.",
+  ["Conectar Epic Games", "account", "egs"],
+);
+const EMPTY_HTML = emptyLibrary(
+  "Todavía no hay juegos de Epic Games",
+  "Tu cuenta ya está conectada: falta traer la biblioteca.",
+  ["Actualizar todo", "refresh", "all"],
+);
 const NO_MATCH_HTML = '<div class="loading" style="color:var(--fg-dim)">No hay juegos con estos filtros.</div>';
 
 // Same alphabetical-grouped list engine Steam/GOG's tabs run on
@@ -26,8 +36,9 @@ export function renderEgs() {
   const contentEl = document.getElementById("egsContent");
   const navEl = document.getElementById("lNavEgs");
 
+  markEmpty(contentEl, state.EGS.length === 0);
   if (state.EGS.length === 0) {
-    contentEl.innerHTML = EMPTY_HTML;
+    contentEl.innerHTML = state.egsConnected ? EMPTY_HTML : CONNECT_HTML;
     navEl.innerHTML = "";
   } else {
     renderLetterGroupedList({

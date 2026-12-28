@@ -56,7 +56,7 @@ pub fn carry_details(to: &mut Game, from: &Game) {
 
 pub fn fetch_games(api_key: &str, steam_id: &str) -> Result<Vec<Game>, String> {
     if api_key.is_empty() || steam_id.is_empty() {
-        return Err("Steam API Key y Steam ID son requeridos. Configuralos en Settings.".into());
+        return Err("Steam API Key y Steam ID son requeridos. Configuralos en Ajustes.".into());
     }
 
     let url = format!(

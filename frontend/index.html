@@ -42,35 +42,34 @@
     <div class="update-error" id="updateError"></div>
   </div>
 
-  <div class="tabs" role="tablist" aria-label="Secciones">
-    <button type="button" role="tab" class="tab active" id="tab-steam" aria-controls="panel-steam" aria-selected="true" data-tab="steam">Steam <span class="tab-count" id="tabSteamCount"></span></button>
-    <button type="button" role="tab" class="tab" id="tab-nonsteam" aria-controls="panel-nonsteam" aria-selected="false" tabindex="-1" data-tab="nonsteam">Non-Steam <span class="tab-count" id="tabNonsteamCount"></span></button>
-    <button type="button" role="tab" class="tab" id="tab-gog" aria-controls="panel-gog" aria-selected="false" tabindex="-1" data-tab="gog">GOG <span class="tab-count" id="tabGogCount"></span></button>
-    <button type="button" role="tab" class="tab" id="tab-egs" aria-controls="panel-egs" aria-selected="false" tabindex="-1" data-tab="egs">Epic Games <span class="tab-count" id="tabEgsCount"></span></button>
-    <button type="button" role="tab" class="tab" id="tab-cartridge" aria-controls="panel-cartridge" aria-selected="false" tabindex="-1" data-tab="cartridge">Cartucho</button>
-    <button type="button" role="tab" class="tab" id="tab-help" aria-controls="panel-help" aria-selected="false" tabindex="-1" data-tab="help" style="margin-left:auto;">Cómo funciona</button>
-    <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-tab="settings">Settings</button>
+  <div class="topbar">
+    <div class="tabs" role="tablist" aria-label="Secciones">
+      <button type="button" role="tab" class="tab active" id="tab-steam" aria-controls="panel-steam" aria-selected="true" data-tab="steam">Steam <span class="tab-count" id="tabSteamCount"></span></button>
+      <button type="button" role="tab" class="tab" id="tab-nonsteam" aria-controls="panel-nonsteam" aria-selected="false" tabindex="-1" data-tab="nonsteam">Non-Steam <span class="tab-count" id="tabNonsteamCount"></span></button>
+      <button type="button" role="tab" class="tab" id="tab-gog" aria-controls="panel-gog" aria-selected="false" tabindex="-1" data-tab="gog">GOG <span class="tab-count" id="tabGogCount"></span></button>
+      <button type="button" role="tab" class="tab" id="tab-egs" aria-controls="panel-egs" aria-selected="false" tabindex="-1" data-tab="egs">Epic Games <span class="tab-count" id="tabEgsCount"></span></button>
+      <button type="button" role="tab" class="tab" id="tab-cartridge" aria-controls="panel-cartridge" aria-selected="false" tabindex="-1" data-tab="cartridge">Cartucho</button>
+      <button type="button" role="tab" class="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-tab="settings">Ajustes</button>
+      <button type="button" role="tab" class="tab" id="tab-help" aria-controls="panel-help" aria-selected="false" tabindex="-1" data-tab="help">Ayuda</button>
+    </div>
+    <div class="menu-wrap">
+      <button type="button" class="sync-btn" id="refreshBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="refreshMenu">Actualizar ▾</button>
+      <div class="menu" id="refreshMenu" role="menu" aria-labelledby="refreshBtn" hidden>
+        <button type="button" role="menuitem" tabindex="-1" data-refresh="all">Actualizar todo<small>Tus tiendas, qué está instalado, tamaños y cartuchos conectados</small></button>
+        <button type="button" role="menuitem" tabindex="-1" data-refresh="missing">Buscar datos que faltan<small>Géneros, estudios y si andan en otra PC. Más o menos 1 segundo por juego</small></button>
+        <button type="button" role="menuitem" tabindex="-1" data-refresh="import">Traer terminados de Steam…<small>Marca los juegos de una colección tuya, como TERMINADOS</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="job" id="job" hidden>
+    <span id="jobText" role="status"></span>
+    <span class="job-track" id="jobTrack" hidden><span class="job-bar" id="jobBar"></span></span>
+    <button type="button" class="job-close" id="jobClose" aria-label="Cerrar aviso" hidden>&times;</button>
   </div>
 
   <!-- STEAM TAB -->
   <div class="tab-panel active" role="tabpanel" aria-labelledby="tab-steam" id="panel-steam">
-    <div class="sync-bar">
-      <span class="sync-info" id="syncInfo"></span>
-      <button class="sync-btn" id="syncBtn" title="Trae tu biblioteca desde Steam: juegos, horas jugadas, género y si tienen cromos.">Sincronizar</button>
-      <button class="sync-btn" id="importBtn" title="Marca como completados los juegos de una colección que ya tengas armada en Steam (por ejemplo: TERMINADOS).">Importar Terminados</button>
-      <button class="sync-btn" id="sizeBtn" title="Escanea libraryfolders.vdf y registra el tamaño en disco de cada juego instalado.">Escanear tamaño</button>
-      <button class="sync-btn" id="drmBtn" title="Consulta DRM (Steam Store + PCGamingWiki) para todos los juegos sin caché. Tarda ~1s por juego.">Cargar DRM</button>
-      <button class="sync-btn" id="detailsBtn" title="Trae género, developer y publisher desde Steam Store para todos los juegos sin ese dato. Tarda ~1s por juego.">Cargar Detalles</button>
-      <button class="sync-btn" id="cartScanBtn" title="Revisa qué juegos ya están instalados en algún cartucho conectado ahora mismo.">Buscar en cartuchos</button>
-    </div>
-    <div class="progress-wrap" id="drmProgressWrap" style="display:none;">
-      <div class="progress-bar" id="drmProgressBar"></div>
-      <div class="progress-text" id="drmProgressText"></div>
-    </div>
-    <div class="progress-wrap" id="detailsProgressWrap" style="display:none;">
-      <div class="progress-bar" id="detailsProgressBar"></div>
-      <div class="progress-text" id="detailsProgressText"></div>
-    </div>
     <div class="stats">
       <div class="stat"><div class="stat-value c1" id="sComp">0</div><div class="stat-label">Completados</div></div>
       <div class="stat"><div class="stat-value c2" id="sPend">0</div><div class="stat-label">Pendientes</div></div>
@@ -117,29 +116,21 @@
       <button class="pbtn" data-p="unknown" title="Sin datos suficientes">? Desconocido</button>
     </div>
     <div class="letter-nav" id="lNav"></div>
-    <div id="content"><div class="loading"><div class="spinner"></div><br>Cargando librería...</div></div>
+    <div id="content"><div class="loading"><div class="spinner"></div><br>Cargando tu biblioteca...</div></div>
   </div>
 
   <!-- NON-STEAM TAB -->
   <div class="tab-panel" role="tabpanel" aria-labelledby="tab-nonsteam" id="panel-nonsteam">
-    <div class="sync-bar">
-      <span class="sync-info" id="nsSyncInfo"></span>
-      <button class="sync-btn" id="nsSyncBtn">Leer shortcuts.vdf</button>
-    </div>
     <div class="stats">
       <div class="stat"><div class="stat-value c1" id="nsComp">0</div><div class="stat-label">Completados</div></div>
       <div class="stat"><div class="stat-value c2" id="nsPend">0</div><div class="stat-label">Pendientes</div></div>
     </div>
     <div class="progress-wrap"><div class="progress-bar" id="nspBar"></div><div class="progress-text" id="nspText">0%</div></div>
-    <div id="nsContent"><div class="empty-state">Dale a "Leer shortcuts.vdf" para cargar tus juegos Non-Steam.<br><br>Son los accesos directos que agregaste al cliente de Steam a mano. Se cuentan aparte de tu biblioteca: Steam no registra horas, logros ni cromos para ellos.</div></div>
+    <div id="nsContent"></div>
   </div>
 
   <!-- GOG TAB -->
   <div class="tab-panel" role="tabpanel" aria-labelledby="tab-gog" id="panel-gog">
-    <div class="sync-bar">
-      <span class="sync-info" id="gogSyncInfo"></span>
-      <button class="sync-btn" id="gogTabSyncBtn">Actualizar biblioteca</button>
-    </div>
     <div class="stats">
       <div class="stat"><div class="stat-value c1" id="gogComp">0</div><div class="stat-label">Completados</div></div>
       <div class="stat"><div class="stat-value c2" id="gogPend">0</div><div class="stat-label">Pendientes</div></div>
@@ -151,20 +142,11 @@
       <button class="sbtn" data-inst="gog" title="Solo los juegos instalados ahora mismo en esta PC">&#128187; Solo instalados <span class="cnt"></span></button>
     </div>
     <div class="letter-nav" id="lNavGog"></div>
-    <div id="gogContent"><div class="empty-state">Conectá tu cuenta de GOG en <strong>Settings</strong> y dale a "Actualizar biblioteca".</div></div>
+    <div id="gogContent"></div>
   </div>
 
   <!-- EGS TAB -->
   <div class="tab-panel" role="tabpanel" aria-labelledby="tab-egs" id="panel-egs">
-    <div class="sync-bar">
-      <span class="sync-info" id="egsSyncInfo"></span>
-      <button class="sync-btn" id="egsTabSyncBtn">Actualizar biblioteca</button>
-      <button class="sync-btn" id="egsDrmBtn" title="Consulta PCGamingWiki para clasificar el DRM de cada juego. Tarda ~1s por juego.">Cargar DRM</button>
-    </div>
-    <div class="progress-wrap" id="egsDrmProgressWrap" style="display:none;">
-      <div class="progress-bar" id="egsDrmProgressBar"></div>
-      <div class="progress-text" id="egsDrmProgressText"></div>
-    </div>
     <div class="stats">
       <div class="stat"><div class="stat-value c1" id="egsComp">0</div><div class="stat-label">Completados</div></div>
       <div class="stat"><div class="stat-value c2" id="egsPend">0</div><div class="stat-label">Pendientes</div></div>
@@ -176,7 +158,7 @@
       <button class="sbtn" data-inst="egs" title="Solo los juegos instalados ahora mismo en esta PC">&#128187; Solo instalados <span class="cnt"></span></button>
     </div>
     <div class="letter-nav" id="lNavEgs"></div>
-    <div id="egsContent"><div class="empty-state">Conectá tu cuenta de Epic Games en <strong>Settings</strong> y dale a "Actualizar biblioteca".</div></div>
+    <div id="egsContent"></div>
   </div>
 
   <!-- CARTRIDGE TAB -->
@@ -187,197 +169,215 @@
   <!-- HELP TAB -->
   <div class="tab-panel" role="tabpanel" aria-labelledby="tab-help" id="panel-help">
     <div class="help-wrap">
-      <h2 class="help-section-heading" style="margin-top:0;">Qué hace Tatu</h2>
       <p class="help-lead">
-        Tatu es un registro de tu backlog: te muestra <strong>los juegos que ya tenés</strong>
-        y te deja marcar cuáles terminaste. No es una tienda ni un lanzador — no compra,
-        no descarga y no abre juegos. Lee tu biblioteca y lleva la cuenta.
+        Tatu junta los juegos que ya tenés en Steam, GOG, Epic y tus accesos directos, y lleva la cuenta de cuáles
+        terminaste. También arma <strong>cartuchos</strong>: discos con tus juegos para jugar en otra PC.
       </p>
 
-      <div class="help-step">
-        <div class="help-num">1</div>
-        <div class="help-body">
-          <div class="help-title">Poné tu API Key y tu Steam ID</div>
-          <div class="help-text">
-            En <strong>Settings</strong>. La key es la <strong>Steam Web API key</strong>, gratis,
-            la generás en
-            <a href="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</a>
-            con tu propia cuenta. El Steam ID se detecta solo si tenés Steam instalado.
-            <div class="help-note">
-              Sin esos dos datos Steam no te deja consultar tu propia biblioteca, así que
-              no hay sincronización posible. Se guardan sólo en tu disco y no se mandan a
-              ningún lado que no sea Steam.
-            </div>
-          </div>
+      <details class="help-topic" open>
+        <summary>Empezar: conectar Steam y traer tus juegos</summary>
+        <div class="help-text">
+          <ol>
+            <li>En <strong>Ajustes → Steam</strong>, pegá tu API key y tu Steam ID. La key es gratis y la generás en
+              <a href="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</a>; el Steam ID se detecta
+              solo si tenés Steam instalado.</li>
+            <li>Al guardar, Tatu trae tu biblioteca. Más adelante, <strong>Actualizar → Actualizar todo</strong> la pone al
+              día.</li>
+          </ol>
+          <div class="help-note">Sin esos dos datos Steam no deja consultar tu biblioteca. Se guardan solo en tu disco y se
+            usan solo con Steam.</div>
         </div>
-      </div>
+      </details>
 
-      <div class="help-step">
-        <div class="help-num">2</div>
-        <div class="help-body">
-          <div class="help-title">Sincronizá</div>
-          <div class="help-text">
-            El botón <strong>Sincronizar</strong> trae tu biblioteca: nombre, horas jugadas,
-            género y si tiene cromos. Sólo aparecen los juegos que <strong>ya son tuyos</strong>.
-            Después, cada juego abre una ficha con logros, cromos, clasificación de DRM y
-            tiempo estimado en HowLongToBeat.
-          </div>
+      <details class="help-topic">
+        <summary>Sumar GOG, Epic y los accesos directos</summary>
+        <div class="help-text">
+          <p><strong>GOG y Epic</strong> se conectan en <strong>Ajustes</strong>, iniciando sesión en tu navegador.</p>
+          <p>Los <strong>accesos directos</strong> son los juegos que agregaste a mano al cliente de Steam. Se leen solos con
+            <strong>Actualizar todo</strong>. Steam no sabe nada de ellos, así que sus datos los buscás o los cargás vos en
+            su ficha.</p>
         </div>
-      </div>
+      </details>
 
-      <div class="help-step">
-        <div class="help-num">3</div>
-        <div class="help-body">
-          <div class="help-title">Marcá lo terminado — o traelo hecho de Steam</div>
-          <div class="help-text">
-            Podés tildar juego por juego, pero si ya tenés una <strong>colección armada en
-            Steam</strong> (por ejemplo una que se llame <code>TERMINADOS</code>), usá
-            <strong>Importar Terminados</strong> y Tatu marca todos esos de una.
-            Es la forma rápida de arrancar con cientos de juegos ya clasificados.
-            <div class="help-note">
-              Las colecciones se leen de la base local del cliente de Steam, así que tenés
-              que tener Steam instalado y haber abierto la cuenta al menos una vez en esta
-              máquina.
-            </div>
-          </div>
+      <details class="help-topic">
+        <summary>Marcar lo que terminaste</summary>
+        <div class="help-text">
+          <p>Con la casilla de la lista o con <strong>Marcar terminado</strong> en la ficha del juego.</p>
+          <p>Si ya tenés una colección armada en Steam, por ejemplo <code>TERMINADOS</code>, usá
+            <strong>Actualizar → Traer terminados de Steam</strong> y se marcan todos juntos.</p>
+          <div class="help-note">Las colecciones se leen del cliente de Steam de esta PC: tenés que haber abierto tu cuenta
+            al menos una vez.</div>
         </div>
-      </div>
+      </details>
 
-      <div class="help-step">
-        <div class="help-num">4</div>
-        <div class="help-body">
-          <div class="help-title">Los juegos que no son de Steam van aparte</div>
-          <div class="help-text">
-            La pestaña <strong>Non-Steam</strong> lee los accesos directos que agregaste al
-            cliente de Steam (<code>shortcuts.vdf</code>) con <strong>Leer shortcuts.vdf</strong>.
-            Se listan y se cuentan <strong>por separado</strong>, con su propio progreso:
-            Steam no sabe nada de ellos, así que no tienen horas jugadas, ni logros, ni cromos.
-          </div>
+      <details class="help-topic">
+        <summary>Armar un cartucho y jugar en otra PC</summary>
+        <div class="help-text">
+          <ol>
+            <li><strong>Armá el disco</strong> en la pestaña Cartucho. Esto <strong>borra todo lo que tenga</strong>, el disco
+              entero y no solo una partición.</li>
+            <li><strong>Llevá los juegos</strong> con <strong>Llevar al cartucho</strong>, en la ficha de cada uno. Los de Steam
+              los instala Steam, los de GOG y Epic los baja Tatu, y los accesos directos se copian.</li>
+            <li><strong>Prepará el launcher</strong> en la pestaña Cartucho. Copia el programa que abre los juegos en la otra
+              PC, con Linux o Windows, y baja sus carátulas.</li>
+          </ol>
+          <div class="help-note">No todos andan sin su tienda. La ficha te contesta «¿Lo puedo jugar en otra PC?».</div>
         </div>
-      </div>
+      </details>
 
-      <h2 class="help-section-heading">El cartucho: jugar sin Steam</h2>
-      <p class="help-lead">
-        Un cartucho es un disco removible (un pendrive, por ejemplo) que Steam trata como
-        una librería más — la pestaña <strong>Cartucho</strong> lo convierte en una copia
-        portátil de tus juegos, lista para llevar a otra máquina.
-      </p>
-
-      <div class="help-step">
-        <div class="help-num">1</div>
-        <div class="help-body">
-          <div class="help-title">Formateá el disco</div>
-          <div class="help-text">
-            Desde la pestaña <strong>Cartucho</strong>, elegí el disco y formateálo como
-            cartucho. Esto <strong>borra todo su contenido actual</strong>: usa el disco
-            entero, no solo la partición que ya tuviera.
-          </div>
+      <details class="help-topic">
+        <summary>Mejorar los gráficos</summary>
+        <div class="help-text">
+          <p>La solapa <strong>Gráficos</strong> de la ficha muestra qué tiene el juego instalado y deja usar OptiScaler o
+            versiones más nuevas de DLSS, FSR y XeSS.</p>
+          <p>Tatu respalda los archivos originales que reemplaza, y <strong>Revertir</strong> los devuelve. En juegos online con
+            anti-cheat puede terminar en un ban: usalo solo sin conexión.</p>
         </div>
-      </div>
+      </details>
 
-      <div class="help-step">
-        <div class="help-num">2</div>
-        <div class="help-body">
-          <div class="help-title">Instalá el juego desde su ficha</div>
-          <div class="help-text">
-            El botón <strong>Llevar al cartucho</strong> de la ficha de cada juego abre
-            Steam para que lo descargue ahí — es una instalación de Steam real, en el
-            cartucho en vez del disco de siempre.
-          </div>
+      <details class="help-topic">
+        <summary>Pasar un juego a Android</summary>
+        <div class="help-text">
+          <p>La solapa <strong>Android</strong> copia un juego de Steam o un acceso directo instalado en esta PC a un teléfono o
+            una consola portátil con GameNative. También guarda tu mejor configuración y mide el rendimiento.</p>
+          <p>Conectalo por USB con la depuración USB activada, o por Wi-Fi.</p>
         </div>
-      </div>
+      </details>
 
-      <div class="help-step">
-        <div class="help-num">3</div>
-        <div class="help-body">
-          <div class="help-title">Preparar launcher</div>
-          <div class="help-text">
-            Desde la pestaña Cartucho, copia un launcher standalone al disco y, si el DRM
-            del juego resulta ser solo el wrapper de Steam (sin protección de terceros),
-            lo prepara para andar <strong>sin el cliente de Steam abierto</strong>.
-            <div class="help-note">
-              Esto es lo que te da jugar en otra PC (Linux o Windows), sin conexión y sin
-              tener Steam corriendo — no todos los juegos califican: solo los que Tatu
-              clasifica como DRM libre o "Easy" en su ficha.
-            </div>
-          </div>
+      <details class="help-topic">
+        <summary>Por qué falta un dato</summary>
+        <div class="help-text">
+          <p>Cada dato sale de una fuente distinta, y por eso puede faltar uno y estar los demás.
+            <strong>Actualizar → Buscar datos que faltan</strong> completa géneros, estudios y protección, a más o menos un
+            segundo por juego.</p>
+          <table class="help-table">
+            <tr><th>Dato</th><th>De dónde</th><th>Qué necesita</th></tr>
+            <tr><td>Biblioteca y horas</td><td>API de Steam</td><td>Tu API key</td></tr>
+            <tr><td>Logros</td><td>API de Steam</td><td>API key y <strong>perfil público</strong></td></tr>
+            <tr><td>Cromos e insignias</td><td>Tu página de la comunidad de Steam y Steam Card Exchange</td>
+              <td><strong>Perfil e inventario públicos</strong></td></tr>
+            <tr><td>Duración</td><td>HowLongToBeat</td><td>Nada. Se busca al abrir la ficha</td></tr>
+            <tr><td>Si anda en otra PC</td><td>La tienda de Steam, PCGamingWiki y el catálogo de GOG</td>
+              <td>Un usuario de PCGamingWiki suma datos</td></tr>
+            <tr><td>Tamaño</td><td>Los archivos de Steam en esta PC</td><td>Nada</td></tr>
+            <tr><td>Carátulas</td><td>SteamGridDB</td><td>Su API key</td></tr>
+          </table>
+          <div class="help-note">Si faltan los logros o los cromos, casi siempre es la privacidad: en Steam, andá a Perfil →
+            Editar perfil → Privacidad y poné en público <em>Detalles del juego</em>, y el inventario para los cromos.</div>
         </div>
-      </div>
+      </details>
 
-      <h2 class="help-section-heading">Los botones de la barra</h2>
-      <div class="help-text" style="line-height:1.9;">
-        <strong>Sincronizar</strong> — trae la biblioteca desde Steam.<br>
-        <strong>Importar Terminados</strong> — marca como completados los juegos de una colección tuya.<br>
-        <strong>Escanear tamaño</strong> — lee cuánto ocupa en disco cada juego instalado. Es local y va rápido.<br>
-        <strong>Cargar DRM</strong> — consulta Steam y PCGamingWiki para clasificar el DRM de cada juego.
-        Tarda alrededor de un segundo por juego, así que la primera vez conviene dejarlo corriendo.
-      </div>
+      <details class="help-topic">
+        <summary>Dónde quedan tus datos</summary>
+        <div class="help-text">
+          <p>Todo vive en un archivo de esta PC, <code id="helpStatePath">state.json</code>, junto con tus claves. Tatu no tiene
+            servidor ni cuenta propia: si borrás esa carpeta, borraste todo.</p>
+        </div>
+      </details>
 
-      <h2 class="help-section-heading">De dónde sale cada dato</h2>
-      <div class="help-text">
-        Tatu no tiene base de datos propia: cada dato lo pide en el momento a una fuente
-        distinta. Por eso algunos fallan solos y otros no.
-      </div>
-      <table class="help-table">
-        <tr><th>Dato</th><th>De dónde</th><th>Qué necesita</th></tr>
-        <tr>
-          <td>Biblioteca y horas jugadas</td>
-          <td>API oficial de Steam</td>
-          <td>Tu API key</td>
-        </tr>
-        <tr>
-          <td>Logros</td>
-          <td>API oficial de Steam: la lista del juego y tu progreso</td>
-          <td>API key + <strong>perfil público</strong></td>
-        </tr>
-        <tr>
-          <td>Cromos e insignias</td>
-          <td>Se leen de tu página de cromos en la comunidad de Steam, y las imágenes de
-              las insignias de Steam Card Exchange</td>
-          <td><strong>Perfil e inventario públicos</strong></td>
-        </tr>
-        <tr>
-          <td>Duración (Historia / Main+Extra / 100%)</td>
-          <td>HowLongToBeat</td>
-          <td>Nada — son tiempos que carga su comunidad</td>
-        </tr>
-        <tr>
-          <td>DRM</td>
-          <td>La ficha pública de la tienda de Steam + PCGamingWiki</td>
-          <td>Nada</td>
-        </tr>
-        <tr>
-          <td>Tamaño en disco</td>
-          <td>Los archivos del Steam local (<code>libraryfolders.vdf</code>)</td>
-          <td>Nada, es local</td>
-        </tr>
-      </table>
-      <div class="help-note">
-        Si los logros o los cromos aparecen vacíos, casi siempre es privacidad, no un error:
-        Steam responde <strong>403</strong> cuando el perfil no es público. Se arregla en
-        Steam → Perfil → Editar perfil → Privacidad, poniendo <em>Detalles del juego</em>
-        (y el inventario, para los cromos) en público.
-        <br><br>
-        Los cromos y las insignias se leen de páginas web, no de una API: si Steam o Steam
-        Card Exchange cambian el HTML, eso se rompe hasta que se actualice Tatu. Los logros,
-        la biblioteca y el DRM sí usan APIs y son estables.
-      </div>
-
-      <h2 class="help-section-heading">Dónde quedan tus datos</h2>
-      <div class="help-text">
-        Todo vive en un solo archivo local, <code id="helpStatePath">state.json</code>,
-        junto con tu key. Tatu no tiene servidor ni cuenta propia: si borrás esa carpeta,
-        borraste todo.
+      <div class="help-report">
+        <button type="button" class="cartridge-btn-secondary" data-report-open>Reportar un problema</button>
+        <span class="account-hint">Arma el reporte y lo abre en GitHub para que lo revises. Tatu no envía nada solo.</span>
       </div>
     </div>
   </div>
 
   <!-- SETTINGS TAB -->
   <div class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" id="panel-settings">
-    <div style="max-width:500px; margin: 0 auto;">
-      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Apariencia</h2>
-      <div style="margin-bottom:1.5rem;">
-        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Tema visual</label>
+    <div class="settings">
+      <section class="settings-card">
+        <h2>Cuentas</h2>
+
+        <details class="account" id="acc-steam">
+          <summary><span class="account-name">Steam<small>Tu biblioteca, horas jugadas y logros</small></span><span class="account-state" id="stateSteam"></span></summary>
+          <label for="cfgApiKey">Steam API key</label>
+          <div class="account-row">
+            <input type="password" id="cfgApiKey" class="search" autocomplete="off" placeholder="Pegá tu API key">
+            <button type="button" class="sync-btn" data-reveal="cfgApiKey">Mostrar</button>
+          </div>
+          <p class="account-hint">
+            Es gratis y la generás con tu cuenta en
+            <a href="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</a>.
+            Sin ella Steam no responde qué juegos tenés.
+          </p>
+          <label for="cfgSteamId">Steam ID</label>
+          <div class="account-row">
+            <input type="text" id="cfgSteamId" class="search" placeholder="76561198xxxxxxxxx">
+            <button type="button" class="sync-btn" id="detectSteamIdBtn">Detectar</button>
+          </div>
+          <p class="account-hint">Son 17 números. Se detecta solo si tenés Steam instalado.</p>
+          <div class="account-row"><button type="button" class="cartridge-btn" data-save="steam">Guardar</button><span class="account-msg" id="msgSteam" role="status"></span></div>
+        </details>
+
+        <details class="account" id="acc-gog">
+          <summary><span class="account-name">GOG<small>Tu biblioteca y las descargas al cartucho</small></span><span class="account-state" id="stateGog"></span></summary>
+          <div id="gogDisconnected">
+            <ol class="account-steps">
+              <li><button type="button" class="sync-btn" id="gogConnectBtn">Abrir GOG en el navegador</button> e iniciá sesión.</li>
+              <li>GOG te lleva a una página que no carga: copiá su dirección completa.</li>
+              <li>Pegala acá y confirmá.</li>
+            </ol>
+            <div class="account-row">
+              <input type="text" id="gogPastedCode" class="search" aria-label="Dirección o código de GOG" placeholder="Pegá la dirección o el código">
+              <button type="button" class="cartridge-btn" id="gogSubmitCodeBtn">Confirmar</button>
+            </div>
+          </div>
+          <div id="gogConnected" hidden><button type="button" class="cartridge-btn-danger-quiet" id="gogDisconnectBtn">Desconectar</button></div>
+          <span class="account-msg" id="msgGog" role="status"></span>
+        </details>
+
+        <details class="account" id="acc-egs">
+          <summary><span class="account-name">Epic Games<small>Tu biblioteca y las descargas al cartucho</small></span><span class="account-state" id="stateEgs"></span></summary>
+          <div id="egsDisconnected">
+            <ol class="account-steps">
+              <li><button type="button" class="sync-btn" id="egsConnectBtn">Abrir Epic en el navegador</button> e iniciá sesión.</li>
+              <li>Epic muestra un bloque de texto: copialo entero, o solo el valor de <code>authorizationCode</code>.</li>
+              <li>Pegalo acá y confirmá.</li>
+            </ol>
+            <div class="account-row">
+              <input type="text" id="egsPastedCode" class="search" aria-label="Texto o código de Epic" placeholder="Pegá el texto o el código">
+              <button type="button" class="cartridge-btn" id="egsSubmitCodeBtn">Confirmar</button>
+            </div>
+          </div>
+          <div id="egsConnected" hidden><button type="button" class="cartridge-btn-danger-quiet" id="egsDisconnectBtn">Desconectar</button></div>
+          <span class="account-msg" id="msgEgs" role="status"></span>
+        </details>
+
+        <details class="account" id="acc-sgdb">
+          <summary><span class="account-name">SteamGridDB<small>Las carátulas del cartucho y el buscador de arte</small></span><span class="account-state" id="stateSgdb"></span></summary>
+          <label for="cfgSgdbApiKey">SteamGridDB API key</label>
+          <div class="account-row">
+            <input type="password" id="cfgSgdbApiKey" class="search" autocomplete="off" placeholder="Pegá tu API key">
+            <button type="button" class="sync-btn" data-reveal="cfgSgdbApiKey">Mostrar</button>
+          </div>
+          <p class="account-hint">
+            Es gratis y la generás con tu cuenta en
+            <a href="https://www.steamgriddb.com/profile/preferences/api">steamgriddb.com/profile/preferences/api</a>.
+          </p>
+          <div class="account-row"><button type="button" class="cartridge-btn" data-save="sgdb">Guardar</button><span class="account-msg" id="msgSgdb" role="status"></span></div>
+        </details>
+
+        <details class="account" id="acc-pcgw">
+          <summary><span class="account-name">PCGamingWiki<small>Suma datos de la protección de cada juego</small></span><span class="account-state" id="statePcgw"></span></summary>
+          <label for="cfgPcgwUsername">Usuario del bot</label>
+          <input type="text" id="cfgPcgwUsername" class="search" placeholder="tunombre@tatu">
+          <label for="cfgPcgwBotPassword">Bot password</label>
+          <div class="account-row">
+            <input type="password" id="cfgPcgwBotPassword" class="search" autocomplete="off" placeholder="Pegá el bot password">
+            <button type="button" class="sync-btn" data-reveal="cfgPcgwBotPassword">Mostrar</button>
+          </div>
+          <p class="account-hint">
+            Desde agosto de 2026 PCGamingWiki pide una cuenta para consultar estos datos. No uses tu contraseña: creá un
+            bot password en
+            <a href="https://www.pcgamingwiki.com/wiki/Special:BotPasswords">pcgamingwiki.com/wiki/Special:BotPasswords</a>.
+          </p>
+          <div class="account-row"><button type="button" class="cartridge-btn" data-save="pcgw">Guardar</button><span class="account-msg" id="msgPcgw" role="status"></span></div>
+        </details>
+      </section>
+
+      <section class="settings-card">
+        <h2>Apariencia</h2>
+        <label for="themeSelect">Tema</label>
         <select id="themeSelect" class="theme-select">
           <option value="coraza">Coraza — colores del tatú (por defecto)</option>
           <option value="cyberpunk">Cyberpunk — magenta + cyan neon</option>
@@ -385,152 +385,25 @@
           <option value="heroic">Heroic — violeta suave (dark moderno)</option>
           <option value="playnite">Playnite — azul profundo + dorado</option>
         </select>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">El tema se guarda localmente y se aplica al abrir la app.</p>
-      </div>
+      </section>
 
-      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Actualizaciones</h2>
-      <div style="margin-bottom:1.5rem;">
-        <div style="display:flex; gap:0.5rem; align-items:center;">
-          <button class="sync-btn" id="updateCheckBtn">Buscar actualizaciones</button>
-          <span id="updateCheckMsg" style="font-size:0.8rem; color:var(--fg-dim);"></span>
+      <section class="settings-card">
+        <h2>Tatu</h2>
+        <div class="account-row">
+          <button type="button" class="sync-btn" id="updateCheckBtn">Buscar actualizaciones</button>
+          <span class="account-msg" id="updateCheckMsg" role="status"></span>
         </div>
-        <label style="display:flex; gap:0.4rem; align-items:center; font-size:0.8rem; margin-top:0.6rem;">
-          <input type="checkbox" id="updateAutoCheck"> Buscar actualizaciones al abrir Tatu
-        </label>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">
-          Al abrirse, Tatu mira cada unas horas si hay una release nueva en GitHub y te avisa arriba. Solo se instala
-          cuando tocás Actualizar: baja el mismo archivo con el que la instalaste (AppImage, tar.gz o zip), verifica su
-          firma y su suma SHA-256, lo reemplaza donde está y guarda la versión anterior hasta que la nueva arranca.
-        </p>
-      </div>
-
-      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Ayuda</h2>
-      <div style="margin-bottom:1.5rem;">
-        <button class="sync-btn" data-report-open>Reportar un problema</button>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">
-          Arma el reporte con la versión, tu sistema y los últimos errores, y lo abre en GitHub para que lo revises
-          y lo publiques vos. Tatu no envía nada por su cuenta.
-        </p>
-      </div>
-
-      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Configuración de Steam</h2>
-
-      <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Steam API Key</label>
-        <div style="display:flex; gap:0.4rem;">
-          <input type="password" id="cfgApiKey" class="search" style="flex:1; font-family:monospace;" placeholder="Tu API key de Steam...">
-          <button class="sync-btn" id="toggleKeyBtn" style="white-space:nowrap;">Mostrar</button>
-        </div>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">
-          Es la <strong>Steam Web API key</strong> — gratis, la generás con tu propia cuenta en
-          <a href="https://steamcommunity.com/dev/apikey" style="color:var(--accent); cursor:pointer;">steamcommunity.com/dev/apikey</a>.
-          Sin ella Steam no responde qué juegos tenés.
-        </p>
-      </div>
-
-      <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Steam ID (numerico)</label>
-        <div style="display:flex; gap:0.4rem;">
-          <input type="text" id="cfgSteamId" class="search" placeholder="76561198xxxxxxxxx" style="flex:1; font-family:monospace;">
-          <button class="sync-btn" id="detectSteamIdBtn" style="white-space:nowrap;">Detectar</button>
-        </div>
-        <p style="font-size:0.7rem; color:var(--fg-muted); margin-top:0.3rem;">
-          Tu ID numerico de 17 digitos. Se detecta automaticamente si tenes Steam instalado.
-        </p>
-      </div>
-
-      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">Arte de cartuchos (SteamGridDB)</h2>
-
-      <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">SteamGridDB API Key</label>
-        <div style="display:flex; gap:0.4rem;">
-          <input type="password" id="cfgSgdbApiKey" class="search" style="flex:1; font-family:monospace;" placeholder="Tu API key de SteamGridDB...">
-          <button class="sync-btn" id="toggleSgdbKeyBtn" style="white-space:nowrap;">Mostrar</button>
-        </div>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">
-          Gratis, la generás con tu propia cuenta en
-          <a href="https://www.steamgriddb.com/profile/preferences/api" style="color:var(--accent); cursor:pointer;">steamgriddb.com/profile/preferences/api</a>.
-          Sin ella, instalar un juego en un cartucho no cachea su carátula.
-        </p>
-      </div>
-
-      <h2 style="color:var(--accent); font-size:1.2rem; margin-bottom:1rem;">DRM (PCGamingWiki)</h2>
-
-      <div style="margin-bottom:1.2rem;">
-        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin-bottom:0.3rem;">Usuario (user@botname)</label>
-        <input type="text" id="cfgPcgwUsername" class="search" style="width:100%; font-family:monospace;" placeholder="tunombre@tatu">
-        <label style="display:block; font-size:0.8rem; color:var(--fg-dim); margin:0.6rem 0 0.3rem;">Bot Password</label>
-        <div style="display:flex; gap:0.4rem;">
-          <input type="password" id="cfgPcgwBotPassword" class="search" style="flex:1; font-family:monospace;" placeholder="Tu bot password de PCGamingWiki...">
-          <button class="sync-btn" id="togglePcgwBotPasswordBtn" style="white-space:nowrap;">Mostrar</button>
-        </div>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.3rem;">
-          Desde agosto de 2026 PCGamingWiki exige login para consultar su API de DRM. Creá una cuenta gratis
-          y un bot password (no tu contraseña real) en
-          <a href="https://www.pcgamingwiki.com/wiki/Special:BotPasswords" style="color:var(--accent); cursor:pointer;">pcgamingwiki.com/wiki/Special:BotPasswords</a>.
-          Sin esto, "Cargar DRM" clasifica todo como Desconocido.
-        </p>
-      </div>
-
-      <div style="display:flex; gap:0.5rem; align-items:center;">
-        <button class="sync-btn" id="saveSettingsBtn" style="background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:700; padding:0.5rem 1.2rem; font-size:0.85rem;">Guardar</button>
-        <span id="settingsMsg" style="font-size:0.8rem; color:var(--success);"></span>
-      </div>
-
-      <h2 style="color:var(--accent); font-size:1.2rem; margin:1.5rem 0 1rem;">Cuenta GOG (#243)</h2>
-
-      <div id="gogDisconnected" style="margin-bottom:1.2rem;">
-        <button class="sync-btn" id="gogConnectBtn">Conectar con GOG</button>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.5rem;">
-          Se abre tu navegador para loguearte. Cuando termine, GOG te redirige a una página que no carga —
-          copiá esa URL completa (o solo el código) y pegala abajo.
-        </p>
-        <div style="display:flex; gap:0.4rem; margin-top:0.5rem;">
-          <input type="text" id="gogPastedCode" class="search" style="flex:1; font-family:monospace;" placeholder="Pegá la URL o el código acá...">
-          <button class="sync-btn" id="gogSubmitCodeBtn">Confirmar</button>
-        </div>
-        <p id="gogConnectMsg" style="font-size:0.8rem; margin-top:0.4rem;"></p>
-      </div>
-
-      <div id="gogConnected" style="display:none; margin-bottom:1.2rem;">
-        <div style="display:flex; gap:0.5rem; align-items:center;">
-          <span style="color:var(--success); font-size:0.85rem;">✓ Cuenta conectada</span>
-          <button class="sync-btn" id="gogDisconnectBtn" style="border-color:var(--danger); color:var(--danger);">Desconectar</button>
-        </div>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.5rem;">
-          Tu biblioteca de GOG vive en la pestaña <strong>GOG</strong>.
-        </p>
-      </div>
-
-      <h2 style="color:var(--accent); font-size:1.2rem; margin:1.5rem 0 1rem;">Cuenta Epic Games (#343)</h2>
-
-      <div id="egsDisconnected" style="margin-bottom:1.2rem;">
-        <button class="sync-btn" id="egsConnectBtn">Conectar con Epic Games</button>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.5rem;">
-          Se abre tu navegador para loguearte. Cuando termine, Epic te muestra una página con un
-          bloque de texto JSON — copiá todo ese texto (o solo el valor de <code>authorizationCode</code>)
-          y pegalo abajo.
-        </p>
-        <div style="display:flex; gap:0.4rem; margin-top:0.5rem;">
-          <input type="text" id="egsPastedCode" class="search" style="flex:1; font-family:monospace;" placeholder="Pegá el JSON o el código acá...">
-          <button class="sync-btn" id="egsSubmitCodeBtn">Confirmar</button>
-        </div>
-        <p id="egsConnectMsg" style="font-size:0.8rem; margin-top:0.4rem;"></p>
-      </div>
-
-      <div id="egsConnected" style="display:none; margin-bottom:1.2rem;">
-        <div style="display:flex; gap:0.5rem; align-items:center;">
-          <span style="color:var(--success); font-size:0.85rem;">✓ Cuenta conectada</span>
-          <button class="sync-btn" id="egsDisconnectBtn" style="border-color:var(--danger); color:var(--danger);">Desconectar</button>
-        </div>
-        <p style="font-size:0.7rem; color:var(--fg-ghost); margin-top:0.5rem;">
-          Tu biblioteca de Epic Games vive en la pestaña <strong>Epic Games</strong>.
-        </p>
-      </div>
-
-      <div style="margin-top:2rem; padding-top:1rem; border-top:1px solid var(--border-subtle);">
-        <p style="font-size:0.75rem; color:var(--fg-ghost);">Los datos se guardan en <code style="color:var(--fg-dim);" id="settingsStatePath">state.json</code></p>
-      </div>
+        <label class="cartridge-confirm"><input type="checkbox" class="cartridge-pick" id="updateAutoCheck"><span>Avisarme cuando haya una versión nueva</span></label>
+        <details class="detail-desc-toggle">
+          <summary>Cómo se actualiza</summary>
+          <p class="account-hint">
+            Al abrirse, Tatu mira cada unas horas si hay una versión nueva en GitHub y te avisa arriba. Se instala recién
+            cuando tocás Actualizar: baja el mismo tipo de archivo con el que la instalaste (AppImage, tar.gz o zip),
+            verifica su firma y su suma SHA-256, y guarda la versión anterior hasta que la nueva arranca.
+          </p>
+        </details>
+        <p class="account-hint">Tus datos y tus claves se guardan solo en esta PC, en <code id="settingsStatePath">state.json</code>.</p>
+      </section>
     </div>
   </div>
 
@@ -540,10 +413,10 @@
 <div class="modal-overlay hidden" id="importOverlay">
   <div class="modal" id="importModal">
     <div class="modal-header">
-      <h3>Importar Terminados desde una colección de Steam</h3>
+      <h3>Traer terminados de Steam</h3>
       <button class="modal-close" id="importClose">&times;</button>
     </div>
-    <p class="modal-hint">Los juegos de la colección elegida se agregarán al set de completados (no reemplaza los actuales). Solo cuentan los juegos presentes en tu librería sincronizada.</p>
+    <p class="modal-hint">Elegí una colección de Steam: sus juegos se marcan como terminados. Los que ya marcaste quedan como están.</p>
     <div id="importList"><div class="loading"><div class="spinner"></div><br>Leyendo colecciones...</div></div>
     <div id="importResult"></div>
   </div>
