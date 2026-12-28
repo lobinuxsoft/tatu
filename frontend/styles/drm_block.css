@@ -11,9 +11,6 @@
 .pres-block { padding: 0.5rem 0.7rem; border-radius: var(--r-sm); font-size: 0.72rem; line-height: 1.4; border-left: 3px solid; }
 .pres-heading { font-family: var(--font-display); font-weight: 700; margin-bottom: 0.25rem; font-size: 0.78rem; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); }
 .pres-text { color: var(--fg-dim); }
-.pres-action { margin-top: 0.4rem; }
-.pres-action a { color: var(--accent); cursor: pointer; text-decoration: none; font-weight: 600; }
-.pres-action a:hover { text-decoration: underline; }
 .pres-trivial { background: var(--success-bg-soft); border-color: var(--success); }
 .pres-trivial .pres-heading { color: var(--success); }
 .pres-easy { background: var(--info-alt-bg); border-color: var(--info-alt); }

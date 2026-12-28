@@ -1,11 +1,14 @@
 import { invoke, getCurrentWindow } from "../tauri.js";
 import { state } from "../state.js";
-import { clearLoadingTasks } from "../loading.js";
 import { esc, formatBytes } from "../utils.js";
 import { openGogCartridgeModal } from "../modals/gog_cartridge.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
 import { pcTabHtml, installPcTab } from "./pc_tab.js";
+import { installDetailActions } from "./detail_actions.js";
 import {
+  answerBlock,
+  figuresShell,
+  setFigure,
   detailHeaderShell,
   headerImg,
   infoRow,
@@ -28,39 +31,36 @@ export function renderGogDetail(game) {
   // previous game check this before touching the new one's view.
   const viewId = `gog:${game.id}`;
   state.panelGameId = viewId;
-  clearLoadingTasks();
   const year = game.release_date ? game.release_date.slice(0, 4) : null;
 
   // Genre/developer already live on `game` (resolved during the library
   // sync, same object the list row reads) — shown immediately, no need to
   // wait on the network round trip below just for these two rows.
   let infoHtml =
-    `<div class="detail-info-row"><button class="cartridge-btn" id="gogCartridgeBtn">💾 Instalar en cartucho</button></div>` +
-    tagsRow("Generos", game.genres);
-  if (game.developers && game.developers.length) {
-    infoHtml += infoRow("Developer", esc(game.developers.join(", ")));
-  }
-  infoHtml += infoRow("Plataforma", "GOG.com — DRM-free");
-  if (year) infoHtml += infoRow("Lanzamiento", esc(year));
-  infoHtml += infoRow("Peso de descarga", "Consultando...", "dpGogSize");
-  infoHtml += infoRow("ID de producto", String(game.id));
+    answerBlock("¿Lo puedo jugar en otra PC?", `<p><b>Sí, tal cual.</b> GOG lo vende sin protección.</p>`, { tone: "ok" }) +
+    tagsRow("Géneros", game.genres);
   // Collapsed by default (no `open` attribute) — long GOG descriptions
   // otherwise push the screenshots gallery far below the fold before the
   // user gets to anything they actually clicked in for.
   infoHtml +=
     `<details class="detail-desc-toggle"><summary>Descripción</summary>` +
     `<div id="dpGogDesc">${loadingPlaceholder("Cargando descripción...")}</div></details>` +
-    `<div id="dpGogShots"></div>`;
+    `<div id="dpGogShots"></div>` +
+    `<details class="detail-desc-toggle"><summary>Datos técnicos</summary>${infoRow("ID de producto", String(game.id))}</details>`;
 
   document.getElementById("detailContent").innerHTML =
-    detailHeaderShell(game.title, `<span>GOG${year ? " · " + esc(year) : ""}</span>`, headerImg(game.background_url)) +
+    detailHeaderShell(game.title, `<span>GOG</span><span>${esc((game.developers || []).join(", "))}</span>`, headerImg(game.background_url)) +
+    figuresShell([
+      { id: "dpFigYear", label: "Lanzamiento", value: year || "—" },
+      { id: "dpGogSize", label: "Descarga" },
+    ]) +
     detailTabsShell([
-      { key: "info", label: "Info", initialHtml: infoHtml },
+      { key: "info", label: "Resumen", initialHtml: infoHtml },
       { key: "arte", label: "Arte", initialHtml: artworkTabHtml() },
-      { key: "pc", label: "PC", right: true, initialHtml: pcTabHtml() },
+      { key: "pc", label: "Gráficos", right: true, initialHtml: pcTabHtml() },
     ]);
   installDetailTabSwitcher();
-  document.getElementById("gogCartridgeBtn").onclick = () => openGogCartridgeModal(game.id);
+  installDetailActions({ source: "gog", id: game.id, onCartridge: () => openGogCartridgeModal(game.id) });
   installArtworkTabHandlers(game.id, game.title);
   installPcTab("gog", game.id);
 
@@ -95,16 +95,10 @@ export function renderGogDetail(game) {
   invoke("gog_get_download_size", { productId: game.id, language: "en-US" })
     .then(info => {
       if (state.panelGameId !== viewId) return;
-      const value = document.querySelector("#dpGogSize .detail-info-value");
-      if (value) value.textContent = formatBytes(info.size);
+      setFigure("dpGogSize", formatBytes(info.size));
     })
     .catch(e => {
       if (state.panelGameId !== viewId) return;
-      const el = document.getElementById("dpGogSize");
-      if (el) {
-        const value = el.querySelector(".detail-info-value");
-        value.textContent = String(e);
-        value.style.color = "#484f58";
-      }
+      setFigure("dpGogSize", null, String(e));
     });
 }

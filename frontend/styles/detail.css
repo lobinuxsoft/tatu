@@ -10,20 +10,39 @@
   height: 100vh; background: var(--bg-panel); overflow: hidden;
 }
 .detail-window > .detail-header,
+.detail-window > .detail-figures,
 .detail-window > .detail-tabs { flex-shrink: 0; }
-.detail-window .detail-header-img {
-  border-radius: 0;
-  /* On a short window the cover would otherwise eat most of the height and
-     leave the tabs a sliver. Cap it and crop rather than letterbox. */
-  max-height: 38vh; object-fit: cover;
-}
 
-.detail-header-img { width: 100%; display: block; border-radius: 12px 12px 0 0; }
-.detail-header { position: relative; }
-.detail-header-info { position: absolute; bottom: 0; left: 0; right: 0; padding: 2rem 1rem 0.8rem; background: linear-gradient(transparent, var(--detail-gradient-end)); }
-.detail-title { font-family: var(--font-display); font-size: 1.3rem; font-weight: var(--display-weight); letter-spacing: var(--display-tracking); text-transform: var(--display-transform); background: var(--heading-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 0.3rem; text-shadow: 0 1px 4px var(--overlay-text-shadow); }
-.detail-meta { font-size: 0.8rem; color: var(--fg-strong); }
-.detail-meta span { margin-right: 0.8rem; }
+/* Cover beside the name instead of across the window: the actions and the
+   tabs stay in view on a short window too. */
+.detail-header { display: flex; gap: 1rem; padding: 1rem; align-items: flex-start; background: var(--bg-2); }
+.detail-cover { flex: none; }
+.detail-cover:empty { display: none; }
+.detail-header-img { width: 230px; height: 108px; object-fit: cover; display: block; border-radius: var(--r); }
+.detail-header-info { flex: 1; min-width: 0; }
+.detail-title { font-family: var(--font-display); font-size: 1.3rem; font-weight: var(--display-weight); letter-spacing: var(--display-tracking); text-transform: var(--display-transform); background: var(--heading-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 0.25rem; overflow-wrap: anywhere; }
+.detail-meta { font-size: 0.8rem; color: var(--fg-dim); display: flex; flex-wrap: wrap; }
+.detail-meta span:empty { display: none; }
+.detail-meta span + span::before { content: "·"; margin: 0 0.4rem; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
+.detail-actions button { padding: 0.45rem 0.9rem; font-size: 0.78rem; }
+.detail-actions .is-done { background: var(--success-bg-soft); color: var(--success); box-shadow: inset 0 0 0 1px var(--success-border); }
+.detail-actions-msg { color: var(--danger); font-size: 0.78rem; margin-top: 0.3rem; }
+.detail-actions-msg:empty { display: none; }
+.detail-figures { display: flex; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+.detail-figure { flex: 1; min-width: 0; padding: 0.55rem 0.5rem; text-align: center; }
+.detail-figure + .detail-figure { border-left: 1px solid var(--border-subtle); }
+.detail-figure b { display: inline-block; font-size: 1rem; color: var(--fg); }
+.detail-figure b.metacritic-badge { font-size: 0.95rem; color: #fff; }
+.detail-figure b.mc-yellow { color: #333; }
+.detail-figure span { display: block; font-size: 0.72rem; color: var(--fg-dim); }
+.detail-answer { background: var(--bg-2); border-left: 3px solid var(--fg-dim); border-radius: var(--r-sm); padding: 0.7rem 0.9rem; margin: 0.7rem 0; font-size: 0.85rem; line-height: 1.5; }
+.detail-answer.is-ok { border-left-color: var(--success); }
+.detail-answer.is-warn { border-left-color: var(--warning); }
+.detail-answer h2 { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; color: var(--fg-dim); letter-spacing: var(--display-tracking); margin-bottom: 0.2rem; }
+.detail-answer a { color: var(--accent); }
+.detail-answer-note { color: var(--fg-dim); font-size: 0.75rem; }
+.detail-tab-count:not(:empty) { margin-left: 0.35rem; font-weight: 500; opacity: 0.8; }
 .metacritic-badge { display: inline-block; padding: 0.15rem 0.4rem; border-radius: var(--r-sm); font-weight: 700; font-size: 0.8rem; color: #fff; }
 .mc-green { background: var(--mc-green); }
 .mc-yellow { background: var(--mc-yellow); color: #333; }
@@ -40,6 +59,8 @@
 @media (max-width: 520px) {
   .detail-tabs { flex-wrap: wrap; padding: 0 0.5rem; }
   .detail-tab { padding: 0.5rem 0.45rem; font-size: 0.72rem; }
+  .detail-header { padding: 0.7rem; gap: 0.7rem; }
+  .detail-header-img { width: 130px; height: 61px; }
 }
 .detail-tab-panel { display: none; padding: 1rem; }
 /* Only the visible tab participates in the layout, so it is the one that gets

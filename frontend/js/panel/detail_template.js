@@ -11,30 +11,55 @@ export function headerImg(url) {
   return url ? `<img class="detail-header-img" src="${esc(url)}" alt="">` : "";
 }
 
+// Cover, name and the two things done with a game: always in view, whatever
+// tab is open. detail_actions.js wires them and fills the empty spans.
 export function detailHeaderShell(title, metaHtml, imgHtml = "") {
   return (
     `<div class="detail-header">` +
-      `<div id="dpHeaderImg">${imgHtml}</div>` +
+      `<div class="detail-cover" id="dpHeaderImg">${imgHtml}</div>` +
       `<div class="detail-header-info">` +
-        `<div class="detail-title">${esc(title)}</div>` +
-        `<div class="detail-meta">${metaHtml}</div>` +
+        `<h1 class="detail-title">${esc(title)}</h1>` +
+        `<div class="detail-meta">${metaHtml}<span id="dpInstalled"></span><span id="dpOnCartridge"></span></div>` +
+        `<div class="detail-actions">` +
+          `<button class="cartridge-btn" id="dpDone" aria-pressed="false" disabled>Marcar terminado</button>` +
+          `<button class="cartridge-btn-secondary" id="dpCartridge">Llevar al cartucho</button>` +
+        `</div>` +
+        `<div class="detail-actions-msg" id="dpActionsMsg" aria-live="polite"></div>` +
       `</div>` +
     `</div>`
   );
 }
 
-// The label+value pair alone, with no wrapping `.detail-info-row` — for
-// replacing just the inside of a row `infoRow()` already created (HLTB/DRM
-// rows start as a placeholder row, then swap only this inner pair once
-// their own async fetch resolves, keeping the same outer row/id).
-export function infoRowInner(label, valueHtml, valueTag = "span", extraClass = "") {
-  const cls = extraClass ? `detail-info-value ${extraClass}` : "detail-info-value";
-  return `<span class="detail-info-label">${esc(label)}</span><${valueTag} class="${cls}">${valueHtml}</${valueTag}>`;
+// The few numbers worth reading at a glance, under the header.
+export function figuresShell(figures) {
+  const items = figures
+    .map(f => `<div class="detail-figure" id="${f.id}"><b>${esc(f.value ?? "…")}</b><span>${esc(f.label)}</span></div>`)
+    .join("");
+  return `<div class="detail-figures">${items}</div>`;
+}
+
+// `value` null: there is no such data for this game, `why` goes in the tooltip.
+export function setFigure(id, value, why = "") {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.querySelector("b").textContent = value ?? "—";
+  el.title = why;
+}
+
+// One question the user has, answered: heading, short answer, detail.
+export function answerBlock(question, bodyHtml, { id = "", tone = "" } = {}) {
+  return (
+    `<section class="detail-answer${tone ? ` is-${tone}` : ""}"${id ? ` id="${id}"` : ""}>` +
+    `<h2>${esc(question)}</h2>${bodyHtml}</section>`
+  );
 }
 
 export function infoRow(label, valueHtml, id) {
   const idAttr = id ? ` id="${id}"` : "";
-  return `<div class="detail-info-row"${idAttr}>${infoRowInner(label, valueHtml)}</div>`;
+  return (
+    `<div class="detail-info-row"${idAttr}><span class="detail-info-label">${esc(label)}</span>` +
+    `<span class="detail-info-value">${valueHtml}</span></div>`
+  );
 }
 
 export function tagsRow(label, tags, tagClass = "tag-genre") {
@@ -62,14 +87,14 @@ export function loadingPlaceholder(text) {
 // The whole tab bar + one panel per tab, GENUINELY the same markup/switch
 // logic for every detail window (#243, live feedback: the window itself —
 // tabs included — needs to be one template, not just the header). Steam
-// passes 2-3 tabs (Info always, Logros/Cromos when the game has
-// that data); GOG passes just Info — the switcher below works the same
+// passes Resumen always, Logros/Cromos when the game has
+// that data; GOG passes no Logros/Cromos — the switcher below works the same
 // either way, including the degenerate one-tab case. `right: true` pushes a
 // tab to the far end of the bar — for tabs that aren't about the game's own
-// data (GameNative), so they read as a different kind of thing.
+// data (Gráficos, Android), so they read as a different kind of thing.
 export function detailTabsShell(tabs) {
   const tabsHtml = tabs
-    .map((t, i) => `<div class="detail-tab${i === 0 ? " active" : ""}${t.right ? " detail-tab-right" : ""}" data-dp="${t.key}">${esc(t.label)}</div>`)
+    .map((t, i) => `<div class="detail-tab${i === 0 ? " active" : ""}${t.right ? " detail-tab-right" : ""}" data-dp="${t.key}">${esc(t.label)}<span class="detail-tab-count"></span></div>`)
     .join("");
   const panelsHtml = tabs
     .map((t, i) => `<div class="detail-tab-panel${i === 0 ? " active" : ""}" id="${panelId(t.key)}">${t.initialHtml || ""}</div>`)
@@ -91,6 +116,12 @@ export function installDetailTabSwitcher() {
     tab.classList.add("active");
     document.getElementById(panelId(tab.dataset.dp)).classList.add("active");
   };
+}
+
+// "12/40" next to a tab's name, once its data is in.
+export function setTabCount(key, text) {
+  const el = document.querySelector(`.detail-tab[data-dp="${key}"] .detail-tab-count`);
+  if (el) el.textContent = text;
 }
 
 function panelId(key) {
