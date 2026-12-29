@@ -1,18 +1,18 @@
 import { state } from "../state.js";
 import { esc, formatBytes, gLetter } from "../utils.js";
 import { drmListNote } from "../panel/drm_view.js";
+import { STORES } from "./entries.js";
 import { ORDERS } from "./view.js";
 
 const KIND = { mp: "Multijugador", tool: "Herramienta", demo: "Demo" };
 const hoursText = h => (h ? `${h.toLocaleString("es-AR", { maximumFractionDigits: 1 })} h` : "—");
 
-// The list id (`data-list`) each store's rows answer to.
-const LIST = { steam: "steam" };
-
 function row(e, length) {
   const data = [
+    state.view.store ? "" : STORES[e.source].label,
     KIND[e.kind] || "",
-    esc(e.genres.join(", ")),
+    // Epic doesn't tell genres: the studio says more than nothing.
+    esc(e.genres.join(", ") || e.studios[0] || ""),
     e.cartridge ? '<em class="is-cartridge">En el cartucho</em>' : "",
     e.installed ? "Instalado" : "",
     drmListNote(e.drm),
@@ -25,7 +25,7 @@ function row(e, length) {
     : formatBytes(e.size.bytes);
   return (
     `<tr class="${e.done ? "done" : ""}">` +
-      `<td><input type="checkbox" data-id="${e.id}" data-list="${LIST[e.source]}" aria-label="Terminado: ${esc(e.name)}"${e.done ? " checked" : ""}></td>` +
+      `<td><input type="checkbox" data-id="${e.id}" data-source="${e.source}" aria-label="Terminado: ${esc(e.name)}"${e.done ? " checked" : ""}></td>` +
       `<td><div class="lib-game">${e.icon ? `<img src="${esc(e.icon)}" alt="" loading="lazy">` : '<span class="lib-noicon"></span>'}` +
         `<div><button type="button" class="gn">${esc(e.name)}</button><span class="lib-data">${data}</span></div></div></td>` +
       `<td>${hoursText(length(e))}</td><td class="op">${hoursText(e.hours)}</td>` +
@@ -48,7 +48,7 @@ export function renderList(contentEl, entries) {
   if (state.view.order !== "name") {
     const missing = order.column ? entries.filter(e => order.of(e) === null).length : 0;
     contentEl.innerHTML =
-      (missing ? `<p class="lib-note">${missing} de estos juegos todavía no tienen duración y van al final. Se busca sola al abrir la ficha de cada uno.</p>` : "") +
+      (missing ? `<p class="lib-note">${missing} de estos juegos todavía no tienen duración y van al final. En los de Steam se busca sola al abrir su ficha.</p>` : "") +
       table(lengthOrder.column, `<tbody>${rows(entries)}</tbody>`);
     return;
   }

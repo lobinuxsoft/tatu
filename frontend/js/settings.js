@@ -1,9 +1,7 @@
 import { invoke, opener } from "./tauri.js";
 import { state } from "./state.js";
-import { syncEpic, syncGog, syncSteam, renderSubtitle } from "./actions.js";
-import { renderGog } from "./render/gog.js";
-import { renderEgs } from "./render/egs.js";
-import { renderSteam } from "./render/steam.js";
+import { syncEpic, syncGog, syncSteam } from "./actions.js";
+import { renderLibrary } from "./library/library.js";
 
 const $ = id => document.getElementById(id);
 
@@ -76,13 +74,13 @@ async function save(account) {
   say(MESSAGE[account], "Guardado");
   setTimeout(() => say(MESSAGE[account], ""), 3000);
   if (account !== "steam") return;
-  renderSteam();
+  renderLibrary();
   // The first time, what they want next is their games.
   if (state.hasConfig && !state.G.length) syncSteam();
 }
 
 // GOG and Epic: sign in on the browser, paste back what the store shows.
-function installStore(store, { pasted, message, set, render, sync }) {
+function installStore(store, { pasted, message, set, sync }) {
   $(`${store}ConnectBtn`).addEventListener("click", async () => {
     try {
       await opener.openUrl(await invoke(`${store}_login_url`));
@@ -101,7 +99,7 @@ function installStore(store, { pasted, message, set, render, sync }) {
       $(pasted).value = "";
       say(message, "");
       showStore(store, true);
-      render();
+      renderLibrary();
       sync();
     } catch (e) {
       say(message, `No pude conectar: ${e}`, true);
@@ -118,8 +116,7 @@ function installStore(store, { pasted, message, set, render, sync }) {
     }
     showStore(store, false);
     state[set] = [];
-    render();
-    renderSubtitle();
+    renderLibrary();
   });
 }
 
@@ -145,8 +142,8 @@ export function installSettingsHandlers() {
     setTimeout(() => { btn.disabled = false; btn.textContent = "Detectar"; }, 3000);
   });
 
-  installStore("gog", { pasted: "gogPastedCode", message: "msgGog", set: "GOG", render: renderGog, sync: syncGog });
-  installStore("egs", { pasted: "egsPastedCode", message: "msgEgs", set: "EGS", render: renderEgs, sync: syncEpic });
+  installStore("gog", { pasted: "gogPastedCode", message: "msgGog", set: "GOG", sync: syncGog });
+  installStore("egs", { pasted: "egsPastedCode", message: "msgEgs", set: "EGS", sync: syncEpic });
 }
 
 // Opens the Ajustes tab on one account, for the places that need it set up.

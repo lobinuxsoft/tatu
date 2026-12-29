@@ -1,8 +1,6 @@
 import { invoke } from "../tauri.js";
 import { state, TL, TC } from "../state.js";
 import { esc, fmtDate, mcColor, plainText } from "../utils.js";
-import { renderSteam } from "../render/steam.js";
-import { renderEgs } from "../render/egs.js";
 import { emit } from "../tauri.js";
 import { DRM_UNAVAILABLE_SOURCE, renderPortability } from "./drm_view.js";
 import {
@@ -21,16 +19,9 @@ import {
 const PORTABLE = "¿Lo puedo jugar en otra PC?";
 const DURATION = "Cuánto dura";
 
-// Caches (DRM, HowLongToBeat, achievements) are refreshed from whichever
-// window the user is looking at. Re-render locally, and tell the other window
-// so the list behind the detail view does not go stale.
+// What is learned here (DRM, HowLongToBeat, achievements) also shows in the
+// library, which is another window: tell it.
 function refreshLibraryViews() {
-  renderSteam();
-  emit("library-updated").catch(() => {});
-}
-
-function refreshEgsLibraryViews() {
-  renderEgs();
   emit("library-updated").catch(() => {});
 }
 
@@ -230,7 +221,7 @@ export async function loadEgsDrm(gameId, title) {
     const info = await invoke("get_egs_game_drm", { appId: gameId, title });
     if (info.source !== DRM_UNAVAILABLE_SOURCE) {
       state.egsDrmCache[gameId] = info;
-      refreshEgsLibraryViews();
+      refreshLibraryViews();
     }
     // egs_detail.js names its view `egs:<id>`.
     if (state.panelGameId !== `egs:${gameId}`) return;

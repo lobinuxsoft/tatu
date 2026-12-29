@@ -33,16 +33,6 @@ function renderDrmBadge(info) {
   return `<span class="tag ${cls}">${inner}</span>`;
 }
 
-export function renderDrmInlineBadge(info) {
-  if (!info || !info.status) return "";
-  const k = info.status.kind;
-  if (k === "unknown") return "";
-  const { icon, label, cls } = drmStatusLabel(info);
-  const tip = drmImpactTooltip(info);
-  const tipAttr = tip ? ` title="${esc(tip)}"` : "";
-  return `<span class="drm-inline tag ${cls}"${tipAttr}>${icon} ${label}</span>`;
-}
-
 // The library only names a protection that ties the game to its store.
 export function drmListNote(info) {
   if (info?.status?.kind !== "third_party") return "";

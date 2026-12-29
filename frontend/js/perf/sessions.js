@@ -146,7 +146,7 @@ async function showSession(ctx, header) {
     best.onclick = async () => {
       try {
         await invoke("gamenative_save_config", { source: ctx.game.source, id: ctx.game.id, config: h.config });
-        msg(`<div class="import-result import-result-ok">Guardada como la mejor configuración del juego (pestaña GameNative).</div>`);
+        msg(`<div class="import-result import-result-ok">Guardada como la mejor configuración del juego (pestaña Android).</div>`);
       } catch (e) {
         msg(`<div class="cartridge-warn">${esc(String(e))}</div>`);
       }

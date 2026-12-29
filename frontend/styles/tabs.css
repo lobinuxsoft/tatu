@@ -1,12 +1,11 @@
-.topbar { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.2rem; border-bottom: 2px solid var(--border-subtle); }
+.topbar { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.2rem; border-bottom: 2px solid var(--border-subtle); }
 .tabs { display: flex; flex-wrap: wrap; flex: 1; gap: 0; }
 .tab { background: none; border: none; font-family: var(--font-display); padding: 0.6rem 1.2rem; cursor: pointer; color: var(--fg-dim); font-size: 0.82rem; font-weight: 700; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all var(--t-fast); user-select: none; }
 .tab:hover { color: var(--fg-strong); }
 .tab.active { color: var(--accent); border-bottom-color: var(--accent); text-shadow: var(--glow-subtle); }
-.tab .tab-count { font-size: 0.7rem; opacity: 0.6; margin-left: 0.3rem; }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
-/* Settings and help sit apart from the libraries. */
+/* Settings and help sit apart from what is used every day. */
 #tab-settings { margin-left: auto; }
 .menu-wrap { position: relative; flex: none; }
 .menu { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 50; width: min(21rem, 90vw); background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r); box-shadow: 0 12px 28px var(--overlay); overflow: hidden; }

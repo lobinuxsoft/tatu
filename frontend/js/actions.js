@@ -2,30 +2,9 @@ import { invoke, listen } from "./tauri.js";
 import { state } from "./state.js";
 import { formatBytes } from "./utils.js";
 import { runJob } from "./job.js";
-import { renderSteam } from "./render/steam.js";
-import { renderNonSteam } from "./render/nonsteam.js";
-import { renderGog } from "./render/gog.js";
-import { renderEgs } from "./render/egs.js";
-
-// Runs `fn` once on the next animation frame, however many times it was
-// asked for before then. Bulk progress events (DRM for 500+ games) used to
-// rebuild the whole list once per event.
-const queuedRenders = new Set();
-function renderSoon(fn) {
-  if (queuedRenders.has(fn)) return;
-  queuedRenders.add(fn);
-  requestAnimationFrame(() => {
-    queuedRenders.delete(fn);
-    fn();
-  });
-}
+import { renderLibrary, renderLibrarySoon } from "./library/library.js";
 
 const games = n => `${n} ${n === 1 ? "juego" : "juegos"}`;
-
-export function renderSubtitle() {
-  const n = state.G.length + state.NS.length + state.GOG.length + state.EGS.length;
-  document.getElementById("subtitle").textContent = n ? `${games(n)} en tu biblioteca` : "Tu biblioteca está vacía";
-}
 
 // Commands that answer at once and then work on a background thread, telling
 // how they go through events named `<prefix>_...`.
@@ -49,8 +28,7 @@ const STEAM = {
   name: "Steam",
   async run() {
     state.G = await invoke("sync_steam");
-    renderSteam();
-    renderSubtitle();
+    renderLibrary();
     return `Steam, ${games(state.G.length)}`;
   },
 };
@@ -59,15 +37,14 @@ const SHORTCUTS = {
   name: "Accesos directos",
   async run() {
     state.NS = await invoke("sync_nonsteam");
-    renderNonSteam();
-    renderSubtitle();
+    renderLibrary();
     return `Accesos directos, ${games(state.NS.length)}`;
   },
 };
 
 // One request per owned title (#243, #343): slow enough on a real library to
 // look like a hang without its own progress.
-function storeStep(name, prefix, key, render) {
+function storeStep(name, prefix, key) {
   return {
     name,
     async run(report) {
@@ -81,14 +58,13 @@ function storeStep(name, prefix, key, render) {
         },
       );
       state[key] = found;
-      render();
-      renderSubtitle();
+      renderLibrary();
       return `${name}, ${games(found.length)}`;
     },
   };
 }
-const GOG = storeStep("GOG", "gog", "GOG", renderGog);
-const EPIC = storeStep("Epic Games", "egs", "EGS", renderEgs);
+const GOG = storeStep("GOG", "gog", "GOG");
+const EPIC = storeStep("Epic Games", "egs", "EGS");
 
 // What is on this machine right now: installed games, their size and the
 // connected cartridges (#270) — none of it is remembered between sessions.
@@ -99,9 +75,7 @@ const THIS_PC = {
     const sizes = await invoke("scan_sizes");
     for (const s of sizes) state.sizeCache[s.app_id] = s;
     await readCartridges();
-    renderSteam();
-    renderGog();
-    renderEgs();
+    renderLibrary();
     const local = sizes.filter(s => s.source && s.source.kind === "local_manifest");
     const bytes = local.reduce((sum, s) => sum + (s.bytes || 0), 0);
     return `${local.length} instalados de Steam${bytes ? ` (${formatBytes(bytes)})` : ""}` +
@@ -119,12 +93,12 @@ const STEAM_DETAILS = {
       e => report("Géneros y estudios", e.current, e.total),
     );
     if (p.games) state.G = p.games;
-    renderSteam();
+    renderLibrary();
     return "Géneros y estudios";
   },
 };
 
-function drmStep(name, command, prefix, cache, render) {
+function drmStep(name, command, prefix, cache) {
   return {
     name,
     async run(report) {
@@ -135,7 +109,7 @@ function drmStep(name, command, prefix, cache, render) {
           report(name, e.current, e.total);
           if (e.app_id && e.info) {
             state[cache][e.app_id] = e.info;
-            renderSoon(render);
+            renderLibrarySoon();
           }
         },
       );
@@ -143,8 +117,8 @@ function drmStep(name, command, prefix, cache, render) {
     },
   };
 }
-const STEAM_DRM = drmStep("Protección en Steam", "fetch_all_drm", "drm", "drmCache", renderSteam);
-const EPIC_DRM = drmStep("Protección en Epic", "fetch_all_egs_drm", "egs_drm", "egsDrmCache", renderEgs);
+const STEAM_DRM = drmStep("Protección en Steam", "fetch_all_drm", "drm", "drmCache");
+const EPIC_DRM = drmStep("Protección en Epic", "fetch_all_egs_drm", "egs_drm", "egsDrmCache");
 
 export const syncSteam = () => runJob([STEAM, THIS_PC]);
 export const syncGog = () => runJob([GOG, THIS_PC]);

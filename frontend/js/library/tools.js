@@ -1,6 +1,7 @@
 import { state } from "../state.js";
 import { fold, formatBytes } from "../utils.js";
-import { activeFilters, ALSO, elsewhere, ELSEWHERE, inScope, LENGTH, ONLY, ORDERS } from "./view.js";
+import { STORES } from "./entries.js";
+import { activeFilters, ALSO, elsewhere, ELSEWHERE, inScope, inStore, LENGTH, ONLY, ORDERS } from "./view.js";
 
 const $ = id => document.getElementById(id);
 const num = (n, digits = 0) => n.toLocaleString("es-AR", { maximumFractionDigits: digits });
@@ -9,6 +10,8 @@ const num = (n, digits = 0) => n.toLocaleString("es-AR", { maximumFractionDigits
 // keyboard stays where it was while the list changes under them.
 function drawControls() {
   $("order").innerHTML = Object.entries(ORDERS).map(([k, o]) => `<option value="${k}">${o.label}</option>`).join("");
+  $("storeChips").innerHTML = [["", "Todas"], ...Object.entries(STORES).map(([k, s]) => [k, s.label])]
+    .map(([k, label]) => `<button type="button" class="chip" data-store="${k}">${label} <span class="cnt"></span></button>`).join("");
   const box = (type, group, key, label) =>
     `<label><input type="${type}" name="${group}" value="${key}">${label}<span class="cnt" data-count="${group}:${key}"></span></label>`;
   const set = (title, inner) => `<fieldset><legend>${title}</legend>${inner}</fieldset>`;
@@ -38,7 +41,7 @@ function clearFilters() {
   $("search").value = "";
 }
 
-// `render` redraws every list the filters reach. `look` asks again for what
+// `render` redraws the list. `look` asks again for what
 // can change behind Tatu's back (installs, connected cartridges) when a
 // filter that depends on it is turned on.
 export function installLibraryTools({ render, look }) {
@@ -49,6 +52,12 @@ export function installLibraryTools({ render, look }) {
   });
   $("order").addEventListener("change", e => {
     state.view.order = e.target.value;
+    render();
+  });
+  $("storeChips").addEventListener("click", e => {
+    const chip = e.target.closest("[data-store]");
+    if (!chip) return;
+    state.view.store = chip.dataset.store;
     render();
   });
   $("statusSwitch").addEventListener("click", e => {
@@ -82,17 +91,23 @@ export function installLibraryTools({ render, look }) {
   });
 }
 
-// `entries` is the whole library, `shown` what passed the filters.
+// `entries` is the whole library, every store, `shown` what passed the filters.
 export function renderTools(entries, shown) {
   const v = state.view;
-  const scope = entries.filter(inScope);
+  const own = entries.filter(inStore);
+  const scope = own.filter(inScope);
+  $("storeChips").querySelectorAll("[data-store]").forEach(chip => {
+    const store = chip.dataset.store;
+    chip.setAttribute("aria-pressed", String(store === v.store));
+    chip.querySelector(".cnt").textContent = num(entries.filter(e => inScope(e) && (!store || e.source === store)).length);
+  });
   $("order").value = v.order;
   $("statusSwitch").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.status === v.status)));
 
   const counts = {
     only: k => scope.filter(ONLY[k].test).length,
     elsewhere: k => (k ? scope.filter(e => elsewhere(e) === k).length : null),
-    also: k => entries.filter(e => e.kind === k).length,
+    also: k => own.filter(e => e.kind === k).length,
   };
   $("filterPanel").querySelectorAll("input").forEach(i => {
     i.checked = i.type === "radio" ? v[i.name] === i.value : v[i.name].has(i.value);
@@ -104,19 +119,20 @@ export function renderTools(entries, shown) {
   $("filterBtn").textContent = active.length ? `Filtros · ${active.length}` : "Filtros";
   $("filterChips").hidden = !active.length;
   $("filterChips").innerHTML = active
-    .map(f => `<button type="button" class="chip" data-filter-off="${f.group}" data-key="${f.key}" aria-label="Quitar filtro: ${f.label}">${f.label} <span aria-hidden="true">✕</span></button>`)
+    .map(f => `<button type="button" class="chip is-on" data-filter-off="${f.group}" data-key="${f.key}" aria-label="Quitar filtro: ${f.label}">${f.label} <span aria-hidden="true">✕</span></button>`)
     .join("") + '<button type="button" class="sync-btn" data-filter-clear>Limpiar filtros</button>';
 
   const done = scope.filter(e => e.done).length;
   const pct = scope.length ? Math.round((done / scope.length) * 100) : 0;
-  const hours = shown.reduce((sum, e) => sum + e.hours, 0);
+  const hours = shown.reduce((sum, e) => sum + (e.hours || 0), 0);
   const bytes = shown.reduce((sum, e) => sum + (e.size ? e.size.bytes : 0), 0);
   $("doneCount").innerHTML = `<strong>${num(done)}</strong> de ${num(scope.length)} terminados`;
   $("doneBar").style.width = pct + "%";
   $("donePct").textContent = pct + "%";
   $("shownInfo").textContent = [
     shown.length === scope.length ? "" : `Mostrando ${num(shown.length)}`,
-    `${num(hours)} h jugadas`,
+    // Only Steam tells the hours; for the rest there is nothing to add up.
+    shown.some(e => e.hours !== null) ? `${num(hours)} h jugadas` : "",
     bytes ? formatBytes(bytes) : "",
   ].filter(Boolean).join(" · ");
 }

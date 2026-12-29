@@ -12,8 +12,6 @@ export const state = {
   completedEgs: new Set(),
   achProgress: {},
   q: "",
-  gogQ: "",
-  egsQ: "",
   favorites: new Set(),
   hltbCache: {},
   drmCache: {},
@@ -26,9 +24,9 @@ export const state = {
   // asked from the backend at startup and again every time the filter is
   // turned on, never persisted.
   installed: { steam: new Set(), gog: new Set(), egs: new Set() },
-  // What the library shows (library/view.js holds the options). "installed"
-  // in `only` holds for the GOG and EGS tabs too.
-  view: { status: "all", order: "name", only: new Set(), length: "", elsewhere: "", also: new Set() },
+  // What the library shows (library/view.js holds the options). No `store`
+  // means all of them.
+  view: { store: "", status: "all", order: "name", only: new Set(), length: "", elsewhere: "", also: new Set() },
   panelOpen: false,
   panelGameId: null,
   // The saved library has been read: only then is "no games" an answer.
@@ -40,7 +38,3 @@ export const state = {
 
 export const TL = { tool: "Tool", mp: "MP", demo: "Demo" };
 export const TC = { tool: "tag-tool", mp: "tag-mp", demo: "tag-demo" };
-export const AL = [
-  "#","A","B","C","D","E","F","G","H","I","J","K","L","M",
-  "N","O","P","Q","R","S","T","U","V","W","X","Y","Z",
-];
