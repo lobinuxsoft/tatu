@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.25.1](https://github.com/lobinuxsoft/tatu/compare/v0.25.0...v0.25.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **ui:** draw checkboxes and radios with the theme colors ([cd8d398](https://github.com/lobinuxsoft/tatu/commit/cd8d3980883af5ddda488f72176bc85f4b887dc4))
+* **ui:** draw checkboxes and radios with the theme's colors ([1dd86b7](https://github.com/lobinuxsoft/tatu/commit/1dd86b7ca961deb20a0d8e6643161e61b3e7799c))
+* **ui:** theme every drop-down, and scroll only the library list ([ea1c76d](https://github.com/lobinuxsoft/tatu/commit/ea1c76d8640ba5650f8764fcba79656722b979cb))
+* **ui:** theme every drop-down, and scroll only the library's list ([9abf37f](https://github.com/lobinuxsoft/tatu/commit/9abf37f4bf549ffbf59fa8cd74f1634810ac1ffd))
+
 ## [0.25.0](https://github.com/lobinuxsoft/tatu/compare/v0.24.0...v0.25.0) (2026-12-29)
 
 
