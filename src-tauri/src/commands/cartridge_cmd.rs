@@ -72,6 +72,20 @@ pub fn reorder_cartridge_apps(mount_point: String, order: Vec<u64>) -> Result<()
     cartridge::reorder_apps(Path::new(&mount_point), &order)
 }
 
+/// The apps "Preparar launcher" covered the last time it finished, so the
+/// Cartucho tab can say which ones were added since. `None` when the
+/// cartridge doesn't know: never prepared, or prepared by an older Tatu.
+#[tauri::command]
+pub fn cartridge_prepared(mount_point: String) -> Option<Vec<u64>> {
+    cartridge::prepared_apps(Path::new(&mount_point))
+}
+
+/// Called at the end of a "Preparar launcher" run that wasn't cancelled.
+#[tauri::command]
+pub fn mark_cartridge_prepared(mount_point: String, app_ids: Vec<u64>) -> Result<(), String> {
+    cartridge::mark_prepared(Path::new(&mount_point), app_ids)
+}
+
 #[tauri::command]
 pub fn is_registered_library(mount_point: String) -> bool {
     cartridge::is_registered_library(Path::new(&mount_point))

@@ -116,6 +116,8 @@ macro_rules! tracker_handler {
             commands::cartridge_cmd::list_cartridge_apps,
             commands::cartridge_cmd::list_all_cartridge_apps,
             commands::cartridge_cmd::reorder_cartridge_apps,
+            commands::cartridge_cmd::cartridge_prepared,
+            commands::cartridge_cmd::mark_cartridge_prepared,
             commands::cartridge_cmd::install_launcher_binaries,
             commands::cartridge_cmd::refresh_cartridge_drm,
             commands::misc_cmd::detect_steam_id,
