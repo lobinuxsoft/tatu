@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.25.0](https://github.com/lobinuxsoft/tatu/compare/v0.24.0...v0.25.0) (2026-12-29)
+
+
+### Features
+
+* **tracker:** compact search, filters and order for the library ([1dd1885](https://github.com/lobinuxsoft/tatu/commit/1dd1885b173dc629786554f574c6f03cad538f79))
+* **tracker:** one library with the games of every store ([1adf5d7](https://github.com/lobinuxsoft/tatu/commit/1adf5d79d028a0d2135d2bf00c20a96d301fe684))
+* **tracker:** one refresh menu, accounts in Ajustes and help by topic ([edd9d2b](https://github.com/lobinuxsoft/tatu/commit/edd9d2bbbcca90fedeb8933566a50c560426487b))
+* **tracker:** rearrange the game window around what you do with a game ([cf71918](https://github.com/lobinuxsoft/tatu/commit/cf719188aec4c156efeedd0319929385217e815e))
+* **tracker:** rearrange the game window around what you do with a game ([8d0362f](https://github.com/lobinuxsoft/tatu/commit/8d0362f1800e087656eea82b3024094ca1d1285c))
+* **tracker:** remove the cheats ([89f4d80](https://github.com/lobinuxsoft/tatu/commit/89f4d805a21cbd35231725527f4f1a0b71a6235c))
+* **tracker:** remove the cheats ([40d3577](https://github.com/lobinuxsoft/tatu/commit/40d3577786bb7f2cc3419a76d16fdd910aab3669))
+* **ui:** compact search, filters and order for the library ([46abe1d](https://github.com/lobinuxsoft/tatu/commit/46abe1dc5e82e68eb303ba98350d8bfc2440389e))
+* **ui:** look up how long games take in bulk, and cancel long jobs ([36fc774](https://github.com/lobinuxsoft/tatu/commit/36fc77455ee7dade8caf4a535baaaa9d81fc699f))
+* **ui:** look up how long games take in bulk, and cancel long jobs ([1d21db2](https://github.com/lobinuxsoft/tatu/commit/1d21db20a5b96b3c60fe2b035512090923fc24e7))
+* **ui:** one library with the games of every store ([cd8dd53](https://github.com/lobinuxsoft/tatu/commit/cd8dd534b28c161f79a12bd17c5948568065714f))
+* **ui:** one refresh menu, accounts in Ajustes, and a help page by topic ([5e7b8b2](https://github.com/lobinuxsoft/tatu/commit/5e7b8b2eb2659b2218c69733405c514954cee85c))
+* **ui:** open the cartridge directly, with what it still needs ([afc41dd](https://github.com/lobinuxsoft/tatu/commit/afc41dd5b68c64ee67341bb91ea75ed20177bfdf))
+* **ui:** open the cartridge directly, with what it still needs ([9aa753f](https://github.com/lobinuxsoft/tatu/commit/9aa753f16bbabb6ef6abfa51db4af0f58af3aad7))
+
+
+### Bug Fixes
+
+* **cartridge:** stop calling drives with files "empty" and guard formatting ([b4b2ae7](https://github.com/lobinuxsoft/tatu/commit/b4b2ae724c28e5a0a055b467d2d4c863a7b1ff0e))
+* **cartridge:** stop calling drives with files "empty" and guard formatting ([d9654d7](https://github.com/lobinuxsoft/tatu/commit/d9654d7b699de4ee1ade0f29d05717b36acc605c))
+* **tracker:** theme colors, keyboard access and names with accents ([8fdb868](https://github.com/lobinuxsoft/tatu/commit/8fdb868902882a9d1ad12c808f31ee66082d7204))
+* **tracker:** theme colors, keyboard access and names with accents ([0eabf00](https://github.com/lobinuxsoft/tatu/commit/0eabf007d3ab4185f45438f35af92259bb4395d7))
+* **ui:** queue a store's sync when another job is running ([0a27b47](https://github.com/lobinuxsoft/tatu/commit/0a27b471d46ff1e64f1f38083a1aead7bc66f8ac))
+
+
+### Documentation
+
+* **readme:** drop the last mentions of cheats ([db7cb28](https://github.com/lobinuxsoft/tatu/commit/db7cb2859076f4562bf57ab91065e6a71a678f50))
+
 ## [0.24.0](https://github.com/lobinuxsoft/tatu/compare/v0.23.0...v0.24.0) (2026-12-26)
 
 
