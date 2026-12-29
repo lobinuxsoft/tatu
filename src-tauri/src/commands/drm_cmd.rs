@@ -1,13 +1,16 @@
+use std::time::Duration;
+
 use tauri::{Emitter, Manager, State};
 
 use crate::SharedState;
 use crate::drm;
+use crate::lookups::Lookups;
 
 /// DRM info cache TTL: 30 days. DRM rarely changes after release.
 const DRM_CACHE_TTL_SECS: u64 = 60 * 60 * 24 * 30;
 
 /// Throttle between PCGamingWiki / Steam Store requests during bulk DRM sync.
-const DRM_BULK_DELAY_MS: u64 = 1000;
+const DRM_BULK_DELAY: Duration = Duration::from_secs(1);
 
 /// A cached DrmInfo is considered stale if its TTL expired, if it is a
 /// pre-feature record that predates the preservability classifier (detected
@@ -60,36 +63,52 @@ pub fn fetch_all_drm(app: tauri::AppHandle, state: State<'_, SharedState>) -> Re
     let (pcgw_username, pcgw_bot_password) = (s.pcgw_username.clone(), s.pcgw_bot_password.clone());
     drop(s);
 
+    let cancel = app.state::<Lookups>().begin();
     let app_clone = app.clone();
     std::thread::spawn(move || {
         // Logged in once for the whole bulk run — see `login_pcgw`'s own doc
         // comment for why per-game login would waste PCGW's rate-limit budget.
         // Done here, off the state lock and the main thread: a slow PCGW
         // used to hold every other command (and the UI) until it answered.
-        let pcgw_agent = drm::login_pcgw(&pcgw_username, &pcgw_bot_password);
+        let pcgw_agent = tatu_net::run(&cancel, move || {
+            drm::login_pcgw(&pcgw_username, &pcgw_bot_password)
+        })
+        .ok()
+        .flatten();
         let total = pending.len();
-        for (i, app_id) in pending.iter().enumerate() {
-            let info = match drm::fetch_drm_info(*app_id, pcgw_agent.as_ref()) {
+        for (i, app_id) in pending.into_iter().enumerate() {
+            let agent = pcgw_agent.clone();
+            // `Err` here is the user's Cancel, and leaves the request behind.
+            let Ok(fetched) =
+                tatu_net::run(&cancel, move || drm::fetch_drm_info(app_id, agent.as_ref()))
+            else {
+                break;
+            };
+            let info = match fetched {
                 Ok(v) => v,
                 Err(_) => {
                     let _ = app_clone.emit(
                         "drm_progress",
                         serde_json::json!({ "current": i + 1, "total": total }),
                     );
-                    std::thread::sleep(std::time::Duration::from_millis(DRM_BULK_DELAY_MS));
+                    if cancel.sleep(DRM_BULK_DELAY).is_err() {
+                        break;
+                    }
                     continue;
                 }
             };
             let state: tauri::State<'_, SharedState> = app_clone.state();
             if let Ok(mut s) = state.lock() {
-                s.drm_cache.insert(*app_id, info.clone());
+                s.drm_cache.insert(app_id, info.clone());
                 s.save();
             }
             let _ = app_clone.emit(
                 "drm_progress",
                 serde_json::json!({ "current": i + 1, "total": total, "app_id": app_id, "info": info }),
             );
-            std::thread::sleep(std::time::Duration::from_millis(DRM_BULK_DELAY_MS));
+            if cancel.sleep(DRM_BULK_DELAY).is_err() {
+                break;
+            }
         }
         let _ = app_clone.emit("drm_done", serde_json::json!({ "total": total }));
     });
@@ -156,16 +175,24 @@ pub fn fetch_all_egs_drm(
     let (pcgw_username, pcgw_bot_password) = (s.pcgw_username.clone(), s.pcgw_bot_password.clone());
     drop(s);
 
+    let cancel = app.state::<Lookups>().begin();
     let app_clone = app.clone();
     std::thread::spawn(move || {
         // Off the state lock and the main thread, as in `fetch_all_drm`.
-        let pcgw_session = drm::pcgw_session(&pcgw_username, &pcgw_bot_password);
         let total = pending.len();
-        for (i, (app_id, title)) in pending.iter().enumerate() {
-            let fetched = pcgw_session
-                .as_ref()
-                .map_err(|reason| *reason)
-                .and_then(|agent| drm::fetch_epic_drm_info(title, agent));
+        let Ok(pcgw_session) = tatu_net::run(&cancel, move || {
+            drm::pcgw_session(&pcgw_username, &pcgw_bot_password)
+        }) else {
+            let _ = app_clone.emit("egs_drm_done", serde_json::json!({ "total": 0 }));
+            return;
+        };
+        for (i, (app_id, title)) in pending.into_iter().enumerate() {
+            let session = pcgw_session.clone();
+            let Ok(fetched) = tatu_net::run(&cancel, move || {
+                session.and_then(|agent| drm::fetch_epic_drm_info(&title, &agent))
+            }) else {
+                break;
+            };
             // Nothing learned about the game when PCGW couldn't be asked,
             // so nothing is cached; the game is simply retried next run.
             let info = match fetched {
@@ -175,20 +202,24 @@ pub fn fetch_all_egs_drm(
                         "egs_drm_progress",
                         serde_json::json!({ "current": i + 1, "total": total }),
                     );
-                    std::thread::sleep(std::time::Duration::from_millis(DRM_BULK_DELAY_MS));
+                    if cancel.sleep(DRM_BULK_DELAY).is_err() {
+                        break;
+                    }
                     continue;
                 }
             };
             let state: tauri::State<'_, SharedState> = app_clone.state();
             if let Ok(mut s) = state.lock() {
-                s.egs_drm_cache.insert(*app_id, info.clone());
+                s.egs_drm_cache.insert(app_id, info.clone());
                 s.save();
             }
             let _ = app_clone.emit(
                 "egs_drm_progress",
                 serde_json::json!({ "current": i + 1, "total": total, "app_id": app_id, "info": info }),
             );
-            std::thread::sleep(std::time::Duration::from_millis(DRM_BULK_DELAY_MS));
+            if cancel.sleep(DRM_BULK_DELAY).is_err() {
+                break;
+            }
         }
         let _ = app_clone.emit("egs_drm_done", serde_json::json!({ "total": total }));
     });

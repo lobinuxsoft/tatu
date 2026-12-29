@@ -1,6 +1,7 @@
 use tauri::{Emitter, Manager, State};
 
 use crate::SharedState;
+use crate::lookups::Lookups;
 use crate::shortcuts::{self, NonSteamGame};
 use crate::steam::{self, Game};
 
@@ -72,9 +73,10 @@ pub fn fetch_details(app: tauri::AppHandle, state: State<'_, SharedState>) -> Re
     let mut games = s.games.clone();
     drop(s);
 
+    let cancel = app.state::<Lookups>().begin();
     let app_clone = app.clone();
     std::thread::spawn(move || {
-        steam::fetch_details_for(&mut games, |current, total| {
+        steam::fetch_details_for(&mut games, &cancel, |current, total| {
             let _ = app_clone.emit(
                 "detail_progress",
                 serde_json::json!({ "current": current, "total": total }),

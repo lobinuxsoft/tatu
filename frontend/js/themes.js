@@ -41,7 +41,7 @@ export function initTheme() {
   applyTheme(currentTheme());
 }
 
-/// Wire the `<select id="themeSelect">` in the Settings tab to the applier.
+/// Wire the `<select id="themeSelect">` in the Ajustes tab to the applier.
 export function installThemeSwitcher() {
   const sel = document.getElementById("themeSelect");
   if (!sel) return;

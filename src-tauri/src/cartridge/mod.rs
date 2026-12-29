@@ -49,7 +49,8 @@ pub use install::{
 };
 pub use launcher::install_launcher_binaries;
 pub use marker::{
-    AppSource, CartridgeApp, add_app, has_cartridge_structure, list_apps, reorder_apps,
+    AppSource, CartridgeApp, add_app, has_cartridge_structure, list_apps, mark_prepared,
+    prepared_apps, reorder_apps,
 };
 pub use non_steam::{add_non_steam_app, install_size};
 pub use prepare::{PrepareDrmResult, refresh_drm_and_inject};

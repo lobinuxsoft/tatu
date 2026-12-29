@@ -1,7 +1,7 @@
 import { invoke } from "../tauri.js";
 import { state } from "../state.js";
 import { esc } from "../utils.js";
-import { renderSteam } from "../render/steam.js";
+import { renderLibrary } from "../library/library.js";
 
 export async function openImportModal() {
   const overlay = document.getElementById("importOverlay");
@@ -18,13 +18,13 @@ export async function openImportModal() {
       .sort((a, b) => b.added.length - a.added.length);
 
     if (usable.length === 0) {
-      list.innerHTML = `<div class="loading" style="color:#8b949e">No se encontraron colecciones con juegos.</div>`;
+      list.innerHTML = `<div class="loading" style="color:var(--fg-dim)">No se encontraron colecciones con juegos.</div>`;
       return;
     }
 
     let html = "";
     for (const c of usable) {
-      html += `<div class="collection-row" data-name="${esc(c.name)}"><span class="collection-name">${esc(c.name)}</span><span class="collection-count">${c.added.length} juegos</span></div>`;
+      html += `<div class="collection-row" role="button" tabindex="0" data-name="${esc(c.name)}"><span class="collection-name">${esc(c.name)}</span><span class="collection-count">${c.added.length} juegos</span></div>`;
     }
     list.innerHTML = html;
 
@@ -33,12 +33,12 @@ export async function openImportModal() {
       if (!row || row.classList.contains("disabled")) return;
       const name = row.dataset.name;
       list.querySelectorAll(".collection-row").forEach(r => r.classList.add("disabled"));
-      result.innerHTML = `<div class="import-result" style="color:#8b949e">Importando "${esc(name)}"...</div>`;
+      result.innerHTML = `<div class="import-result" style="color:var(--fg-dim)">Importando "${esc(name)}"...</div>`;
       try {
         const [matched, unknown] = await invoke("import_completed_from_collection", { collectionName: name });
         const data = await invoke("get_state");
         state.completed = new Set(data.completed || []);
-        renderSteam();
+        renderLibrary();
         const msg = `\u2713 ${matched} juegos marcados como completados desde "${esc(name)}".`
           + (unknown > 0 ? ` ${unknown} juegos de la colección no están en tu librería (ocultos o removidos).` : "");
         result.innerHTML = `<div class="import-result import-result-ok">${msg}</div>`;

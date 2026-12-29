@@ -1,15 +1,20 @@
 import { invoke, getVersion, listen } from "./js/tauri.js";
 import { state } from "./js/state.js";
-import { renderSteam } from "./js/render/steam.js";
-import { renderNonSteam } from "./js/render/nonsteam.js";
-import { renderGog } from "./js/render/gog.js";
-import { renderEgs } from "./js/render/egs.js";
+import { esc } from "./js/utils.js";
+import { installLetters } from "./js/library/list.js";
+import { installLibraryTools } from "./js/library/tools.js";
+import { STORES } from "./js/library/entries.js";
+import { renderLibrary } from "./js/library/library.js";
 import { installExternalLinks } from "./js/links.js";
-import { openImportModal, closeImportModal } from "./js/modals/import.js";
+import { closeImportModal } from "./js/modals/import.js";
 import { installReport } from "./js/modals/report.js";
-import { installModalA11y } from "./js/modals/a11y.js";
-import { doSync, doSyncNonSteam, doScanSizes, doFetchAllDrm, doFetchAllDetails, doFetchGogLibrary, doFetchEgsLibrary, doFetchAllEgsDrm, doScanCartridges, refreshInstalled } from "./js/actions.js";
-import { loadSettingsUI, checkConfigWarning, installSettingsHandlers } from "./js/settings.js";
+import { installModalA11y, installRowKeys } from "./js/modals/a11y.js";
+import { refreshCartridges, refreshInstalled, syncSteam } from "./js/actions.js";
+import { installJobBar } from "./js/job.js";
+import { installRefreshMenu } from "./js/refresh_menu.js";
+import { saveCompleted, onCompletedElsewhere } from "./js/completed.js";
+import { goToAccount, loadSettingsUI, installSettingsHandlers } from "./js/settings.js";
+import { installTabKeys, selectTab } from "./js/tabs.js";
 import { initTheme, installThemeSwitcher } from "./js/themes.js";
 import { openCartridgeManagePanel } from "./js/panel/cartridge_manage.js";
 import { installUpdater, checkForUpdates } from "./js/updater.js";
@@ -17,12 +22,6 @@ import { installUpdater, checkForUpdates } from "./js/updater.js";
 initTheme();
 
 async function init() {
-  try {
-    state.cheatsSupported = await invoke("cheats_supported");
-  } catch (_) {
-    state.cheatsSupported = false;
-  }
-
   // Before get_state: if the library fails to load, the help panel is exactly
   // where the user goes to find out what they were supposed to configure.
   fillHelpPanel();
@@ -44,10 +43,7 @@ async function init() {
     state.egsDrmCache = data.egs_drm_cache || {};
     await refreshInstalled();
 
-    loadSettingsUI(
-      data.steam_api_key, data.steam_id, data.steamgriddb_api_key,
-      data.pcgw_username, data.pcgw_bot_password, data.gog_connected, data.egs_connected,
-    );
+    loadSettingsUI(data);
 
     if (!data.steam_id) {
       try {
@@ -55,7 +51,6 @@ async function init() {
         if (detectedId) document.getElementById("cfgSteamId").value = detectedId;
       } catch (_) {}
     }
-    checkConfigWarning();
 
     try {
       const favIds = await invoke("get_steam_favorites");
@@ -64,31 +59,17 @@ async function init() {
       state.favorites = new Set();
     }
 
-    document.getElementById("subtitle").textContent = state.G.length + " juegos Steam + " + state.NS.length + " Non-Steam";
-    if (state.G.length > 0) renderSteam();
-    else if (state.hasConfig) await doSync();
-    renderNonSteam();
-    renderGog();
-    renderEgs();
+    state.loaded = true;
+    renderLibrary();
+    if (!state.G.length && state.hasConfig) syncSteam();
   } catch (e) {
-    document.getElementById("content").innerHTML = '<div class="loading" style="color:#f85149">Error: ' + e + '</div>';
+    document.getElementById("content").innerHTML = '<div class="loading" style="color:var(--danger)">No pude leer tu biblioteca: ' + esc(e) + '</div>';
   }
 }
 
-// The help panel states two things this build cannot know at author time:
-// whether cheats exist on this platform, and where state.json really lives.
+// The help panel shows where state.json really lives, which this build cannot
+// know at author time.
 async function fillHelpPanel() {
-  const cheats = document.getElementById("helpCheats");
-  if (cheats) {
-    cheats.innerHTML = state.cheatsSupported
-      ? 'Cada juego tiene una pestaña <strong>Cheats</strong> donde podés importar una tabla ' +
-        '<code>.CT</code> de Cheat Engine y activar sus opciones. Sólo aplica sobre un proceso ' +
-        'que arrancaste vos, y los juegos con anti-cheat quedan fuera a propósito.'
-      : 'No disponibles en esta plataforma. El motor de cheats corre sobre <code>ptrace</code>, ' +
-        'que no existe en Windows — por eso la pestaña no aparece. Está en camino un backend ' +
-        'nativo de Windows.';
-  }
-
   try {
     const path = await invoke("state_path");
     for (const id of ["helpStatePath", "settingsStatePath"]) {
@@ -103,177 +84,61 @@ async function fillHelpPanel() {
 }
 
 // --- Tabs ---
-document.querySelector(".tabs").addEventListener("click", e => {
+const tabBar = document.querySelector(".tabs");
+installTabKeys(tabBar);
+tabBar.addEventListener("click", e => {
   const tab = e.target.closest(".tab"); if (!tab) return;
-  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  selectTab(tabBar, tab);
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-  tab.classList.add("active");
   document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
   if (tab.dataset.tab === "cartridge") openCartridgeManagePanel();
 });
 
-// --- Sync / action buttons ---
-document.getElementById("syncBtn").addEventListener("click", () => {
-  if (!state.hasConfig) {
-    document.getElementById("syncInfo").textContent = "Configurá API Key y Steam ID en Settings primero.";
-    return;
-  }
-  doSync();
+document.addEventListener("click", e => {
+  const account = e.target.closest("[data-account]")?.dataset.account;
+  if (account) goToAccount(account);
 });
-document.getElementById("nsSyncBtn").addEventListener("click", doSyncNonSteam);
-document.getElementById("gogTabSyncBtn").addEventListener("click", doFetchGogLibrary);
-document.getElementById("egsTabSyncBtn").addEventListener("click", doFetchEgsLibrary);
-document.getElementById("egsDrmBtn").addEventListener("click", doFetchAllEgsDrm);
-document.getElementById("drmBtn").addEventListener("click", doFetchAllDrm);
-document.getElementById("detailsBtn").addEventListener("click", doFetchAllDetails);
-document.getElementById("sizeBtn").addEventListener("click", doScanSizes);
-document.getElementById("cartScanBtn").addEventListener("click", doScanCartridges);
-document.getElementById("importBtn").addEventListener("click", openImportModal);
+
 document.getElementById("importClose").addEventListener("click", closeImportModal);
 document.getElementById("importOverlay").addEventListener("click", e => {
   if (e.target.id === "importOverlay") closeImportModal();
 });
 
-// --- Filter / sort rows ---
-document.getElementById("catRow").addEventListener("click", e => {
-  const b = e.target.closest(".tbtn"); if (!b) return;
-  state.tog[b.dataset.t] = !state.tog[b.dataset.t];
-  renderSteam();
-});
-document.getElementById("statusRow").addEventListener("click", e => {
-  const b = e.target.closest(".sbtn"); if (!b) return;
-  document.querySelectorAll("#statusRow .sbtn").forEach(x => x.classList.remove("active"));
-  b.classList.add("active"); state.sf = b.dataset.s; renderSteam();
-});
-document.getElementById("sortRow").addEventListener("click", e => {
-  const b = e.target.closest(".sbtn"); if (!b) return;
-  state.sortMode = b.dataset.sort; renderSteam();
-});
-document.getElementById("presRow").addEventListener("click", e => {
-  const b = e.target.closest(".pbtn"); if (!b) return;
-  document.querySelectorAll("#presRow .pbtn").forEach(x => x.classList.remove("active"));
-  b.classList.add("active"); state.pf = b.dataset.p; renderSteam();
-});
-
-// "Solo instalados": one flag for the Steam/GOG/EGS tabs. Asks the backend
-// again every time it's turned on, so an install or uninstall done since
-// startup is never missed.
-document.querySelectorAll(".inst-row").forEach(row => row.addEventListener("click", async e => {
-  if (!e.target.closest(".sbtn")) return;
-  state.onlyInstalled = !state.onlyInstalled;
-  if (state.onlyInstalled) await refreshInstalled();
-  renderSteam();
-  renderGog();
-  renderEgs();
-}));
+// --- Library tools ---
+installLibraryTools({ render: renderLibrary, look: { installed: refreshInstalled, cartridge: refreshCartridges } });
+installLetters(document.getElementById("content"));
 
 // --- Completed checkboxes ---
+function showCompleted(source, id, done) {
+  const set = state[STORES[source].done];
+  if (done) set.add(id); else set.delete(id);
+  // The list is rebuilt: the keyboard stays on the box it just ticked.
+  const at = document.activeElement?.dataset;
+  renderLibrary();
+  if (at?.id && at.source) document.querySelector(`input[data-id="${at.id}"][data-source="${at.source}"]`)?.focus();
+}
 document.addEventListener("change", async e => {
-  if (e.target.type === "checkbox" && e.target.dataset.id) {
-    const id = parseInt(e.target.dataset.id, 10);
-    const list = e.target.dataset.list;
-    if (list === "steam") {
-      if (e.target.checked) state.completed.add(id); else state.completed.delete(id);
-      renderSteam();
-      await invoke("save_completed", { completed: [...state.completed] });
-    } else if (list === "nonsteam") {
-      if (e.target.checked) state.completedNS.add(id); else state.completedNS.delete(id);
-      renderNonSteam();
-      await invoke("save_completed_nonsteam", { completed: [...state.completedNS] });
-    } else if (list === "gog") {
-      if (e.target.checked) state.completedGog.add(id); else state.completedGog.delete(id);
-      renderGog();
-      await invoke("save_completed_gog", { completed: [...state.completedGog] });
-    } else if (list === "egs") {
-      if (e.target.checked) state.completedEgs.add(id); else state.completedEgs.delete(id);
-      renderEgs();
-      await invoke("save_completed_egs", { completed: [...state.completedEgs] });
-    }
+  const { id: rawId, source } = e.target.dataset;
+  if (!rawId || !STORES[source]) return;
+  const id = parseInt(rawId, 10);
+  const done = e.target.checked;
+  showCompleted(source, id, done);
+  try {
+    await saveCompleted(source, id, done);
+  } catch (_) {
+    showCompleted(source, id, !done);
   }
 });
+onCompletedElsewhere(({ source, id, done }) => showCompleted(source, id, done));
 
-// --- Search + letter nav + row click ---
-document.getElementById("search").addEventListener("input", e => {
-  state.q = e.target.value.toLowerCase().trim();
-  renderSteam();
-});
-document.getElementById("lNav").addEventListener("click", e => {
-  if (e.target.tagName === "A") {
-    e.preventDefault();
-    const t = document.querySelector(e.target.getAttribute("href"));
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-});
-document.getElementById("gogSearch").addEventListener("input", e => {
-  state.gogQ = e.target.value.toLowerCase().trim();
-  renderGog();
-});
-document.getElementById("lNavGog").addEventListener("click", e => {
-  if (e.target.tagName === "A") {
-    e.preventDefault();
-    const t = document.querySelector(e.target.getAttribute("href"));
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-});
-document.getElementById("egsSearch").addEventListener("input", e => {
-  state.egsQ = e.target.value.toLowerCase().trim();
-  renderEgs();
-});
-document.getElementById("lNavEgs").addEventListener("click", e => {
-  if (e.target.tagName === "A") {
-    e.preventDefault();
-    const t = document.querySelector(e.target.getAttribute("href"));
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-});
+// #187: a game opens in its own window, so it can be moved, resized past this
+// window's bounds, and left open beside the list. `source` tells the backend
+// which library to look the id up in: the stores share no namespace.
 document.getElementById("content").addEventListener("click", e => {
   if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='steam']");
-  if (!cb) return;
-  // #187: the detail view is its own window, so it can be moved, resized past
-  // this window's bounds, and left open beside the list.
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "steam" })
-    .catch(e => console.error("open_detail_window failed", e));
-});
-
-// #243: same detail-window mechanism as Steam above, distinct `source` so
-// the backend looks the id up in gog_library instead of games/non_steam —
-// a GOG product id and a Steam appid share no namespace.
-document.getElementById("gogContent").addEventListener("click", e => {
-  if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='gog']");
-  if (!cb) return;
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "gog" })
-    .catch(e => console.error("open_detail_window failed", e));
-});
-
-// Same detail-window mechanism as Steam/GOG above (#343) — an EGS id is
-// derived (sha256 of catalogItemId, see egs_account::mod.rs), not a real
-// Epic identifier, but it shares the same u64 app-id space as everything
-// else here, so it still needs its own `source` to disambiguate lookups.
-document.getElementById("egsContent").addEventListener("click", e => {
-  if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='egs']");
-  if (!cb) return;
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "egs" })
-    .catch(e => console.error("open_detail_window failed", e));
-});
-
-// Same detail-window mechanism as Steam/GOG above (#328) — the SteamAppID
-// field + cartridge-copy button live inside it now, not on the row.
-document.getElementById("nsContent").addEventListener("click", e => {
-  if (e.target.type === "checkbox") return;
-  const tr = e.target.closest("tr");
-  if (!tr) return;
-  const cb = tr.querySelector("input[data-id][data-list='nonsteam']");
-  if (!cb) return;
-  invoke("open_detail_window", { appId: parseInt(cb.dataset.id, 10), source: "non_steam" })
+  const box = e.target.closest("tr")?.querySelector("input[data-id]");
+  if (!box) return;
+  invoke("open_detail_window", { appId: parseInt(box.dataset.id, 10), source: box.dataset.source })
     .catch(e => console.error("open_detail_window failed", e));
 });
 
@@ -307,9 +172,7 @@ async function refreshLibrary() {
     state.EGS = data.egs_library || [];
     state.egsDrmCache = data.egs_drm_cache || {};
     state.NS = data.non_steam || [];
-    renderSteam();
-    renderEgs();
-    renderNonSteam();
+    renderLibrary();
   } catch (_) {
     // A failed refresh just means the list is a sync behind; not worth a toast.
   } finally {
@@ -322,10 +185,13 @@ async function refreshLibrary() {
 }
 
 installSettingsHandlers();
+installJobBar();
+installRefreshMenu();
 installThemeSwitcher();
 installExternalLinks();
 installReport();
 installModalA11y();
+installRowKeys();
 installUpdater();
 
 getVersion().then(v => { document.getElementById("appVersion").textContent = "v" + v; });

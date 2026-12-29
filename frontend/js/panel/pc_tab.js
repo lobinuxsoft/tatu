@@ -59,7 +59,11 @@ async function refresh(ctx, note = "") {
   } catch (e) {
     if (gen !== ctx.gen) return;
     ctx.d = null;
-    ctx.el.innerHTML = `<div class="cartridge-warn">${esc(String(e))}</div>`;
+    // Not a failure: there is nothing to look at until it's installed.
+    const notHere = /no está instalado en esta PC/i.test(String(e));
+    ctx.el.innerHTML = notHere
+      ? `<div class="ach-empty">Acá se mejoran los gráficos del juego instalado.<br>Instalalo en esta PC y volvé a esta solapa.</div>`
+      : `<div class="cartridge-warn">${esc(String(e))}</div>`;
   } finally {
     if (gen === ctx.gen) ctx.loading = false;
   }

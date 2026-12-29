@@ -45,7 +45,7 @@ echo -e "${YELLOW}[1/5]${NC} Building release binary..."
 NO_STRIP=1 cargo tauri build 2>&1 | tail -5
 
 # Tauri's bundle output sits at the workspace root, not at src-tauri/target,
-# since this is a multi-crate workspace (`cheat-runtime`, `ce-launcher`, …).
+# since this is a multi-crate workspace (`tatu-updater`, `tatu-upscalers`, …).
 TAURI_APPDIR="target/release/bundle/appimage/${APP_NAME}.AppDir"
 
 if [ ! -d "$TAURI_APPDIR" ]; then

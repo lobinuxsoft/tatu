@@ -1,0 +1,25 @@
+/* The Cartucho tab: the open cartridge, its games and the other drives. */
+.cart-page { max-width: 780px; margin: 0 auto; }
+.cart-page .cartridge-confirm { margin: 0.6rem 0 0; }
+.cart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; }
+.cart-head h2 { font-size: 1.15rem; color: var(--fg); overflow-wrap: anywhere; }
+.cart-head .drive-tag { margin-right: auto; }
+.cart-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0.9rem 0 0.4rem; }
+.cart-step { padding: 0.5rem 0.7rem; border-top: 3px solid var(--fg-dim); font-size: 0.82rem; line-height: 1.45; color: var(--fg-dim); }
+.cart-step b { display: block; font-weight: 600; color: var(--fg); }
+.cart-step.is-done { border-color: var(--success); }
+.cart-step.is-now { border-color: var(--accent); color: var(--fg); }
+.cart-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border-subtle); font-size: 0.88rem; }
+.cart-row:last-child { border-bottom: 0; }
+.cart-row .cartridge-pick { margin: 0; }
+.cart-row > img { width: 32px; height: 32px; flex: none; border-radius: var(--r-sm); }
+.cart-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cart-row-text b { font-weight: 500; color: var(--fg); }
+.cart-row small { font-size: 0.78rem; color: var(--fg-dim); }
+.cart-row small.is-ok { color: var(--success); }
+.cart-row small.is-warn { color: var(--warning); }
+.cart-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 0.6rem; }
+.cart-foot .account-hint { margin: 0; }
+.cart-page > #cartOpen > .cart-foot { margin: 0 0 1rem; }
+#cartAppRows[inert], #cartOthers[inert] { opacity: 0.6; }
+@media (max-width: 600px) { .cart-steps { grid-template-columns: 1fr; } }

@@ -74,9 +74,8 @@ pub struct EgsOwnedGame {
     #[serde(default)]
     pub description: Option<String>,
     /// Single-element (or empty) — kept as a `Vec` rather than
-    /// `Option<String>` so this reuses `render/game_list.js`'s shared
-    /// `matchesQuery`/search helper unchanged, same as GOG's own
-    /// `developers` field. EGS's catalog exposes no genre/publisher field
+    /// `Option<String>` so the library (`js/library/entries.js`) reads it
+    /// like GOG's own `developers` field. EGS's catalog exposes no genre/publisher field
     /// at all (checked live against the documented schema) — there is
     /// nothing to put there, unlike GOG's separate catalog-search lookup.
     #[serde(default)]

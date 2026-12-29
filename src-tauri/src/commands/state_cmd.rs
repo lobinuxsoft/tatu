@@ -1,6 +1,10 @@
+use std::collections::HashSet;
+
 use tauri::State;
 
+use super::window_cmd::DetailSource;
 use crate::SharedState;
+use crate::state::AppState;
 
 #[tauri::command]
 pub fn get_state(state: State<'_, SharedState>) -> Result<serde_json::Value, String> {
@@ -85,43 +89,67 @@ pub fn save_settings(
     Ok(())
 }
 
-#[tauri::command]
-pub fn save_completed(completed: Vec<u64>, state: State<'_, SharedState>) -> Result<(), String> {
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    s.completed = completed.into_iter().collect();
-    s.save();
-    Ok(())
+/// The four stores' ids share no namespace, so each keeps its own set.
+fn completed_set(s: &mut AppState, source: DetailSource) -> &mut HashSet<u64> {
+    match source {
+        DetailSource::Steam => &mut s.completed,
+        DetailSource::NonSteam => &mut s.completed_nonsteam,
+        DetailSource::Gog => &mut s.completed_gog,
+        DetailSource::Egs => &mut s.completed_egs,
+    }
 }
 
 #[tauri::command]
-pub fn save_completed_nonsteam(
-    completed: Vec<u64>,
+pub fn is_completed(
+    app_id: u64,
+    source: DetailSource,
+    state: State<'_, SharedState>,
+) -> Result<bool, String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    Ok(completed_set(&mut s, source).contains(&app_id))
+}
+
+/// Marks one game, never the whole list: the library and the detail window
+/// can both do it, and neither may overwrite what the other just saved.
+#[tauri::command]
+pub fn set_completed(
+    app_id: u64,
+    source: DetailSource,
+    completed: bool,
     state: State<'_, SharedState>,
 ) -> Result<(), String> {
     let mut s = state.lock().map_err(|e| e.to_string())?;
-    s.completed_nonsteam = completed.into_iter().collect();
-    s.save();
+    let set = completed_set(&mut s, source);
+    let changed = if completed {
+        set.insert(app_id)
+    } else {
+        set.remove(&app_id)
+    };
+    if changed {
+        s.save();
+    }
     Ok(())
 }
 
-#[tauri::command]
-pub fn save_completed_gog(
-    completed: Vec<u64>,
-    state: State<'_, SharedState>,
-) -> Result<(), String> {
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    s.completed_gog = completed.into_iter().collect();
-    s.save();
-    Ok(())
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[tauri::command]
-pub fn save_completed_egs(
-    completed: Vec<u64>,
-    state: State<'_, SharedState>,
-) -> Result<(), String> {
-    let mut s = state.lock().map_err(|e| e.to_string())?;
-    s.completed_egs = completed.into_iter().collect();
-    s.save();
-    Ok(())
+    #[test]
+    fn completed_sets_do_not_mix_stores() {
+        let mut s = AppState::default();
+        for source in [
+            DetailSource::Steam,
+            DetailSource::NonSteam,
+            DetailSource::Gog,
+            DetailSource::Egs,
+        ] {
+            assert!(completed_set(&mut s, source).insert(7));
+        }
+        completed_set(&mut s, DetailSource::Gog).remove(&7);
+        assert!(s.completed.contains(&7));
+        assert!(s.completed_nonsteam.contains(&7));
+        assert!(s.completed_gog.is_empty());
+        assert!(s.completed_egs.contains(&7));
+    }
 }

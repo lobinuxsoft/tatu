@@ -167,8 +167,7 @@ pub fn detect_steam_id() -> Option<String> {
 /// Failure modes folded into an empty vec: Steam not installed, the
 /// VDF missing or unreadable, no `"path"` entries inside.
 ///
-/// `steam::exe` (Linux-only, cheat panel) and `cartridge` (#195, both
-/// platforms) are the consumers — no platform gate here.
+/// Used on every platform (`cartridge`, #195) — no platform gate here.
 pub(crate) fn library_paths() -> Vec<PathBuf> {
     use std::fs;
 
@@ -188,10 +187,8 @@ pub(crate) fn library_paths() -> Vec<PathBuf> {
 
 /// Resolve the Steam install directory for an appid:
 /// `<library>/steamapps/common/<installdir>`, whichever library's
-/// `appmanifest_<app_id>.acf` claims it. Used by `exe::detect_game_exe`
-/// and the cheat prereqs (#98, `dinput8.dll` next to the game exe) — and
-/// by "Enviar a Android", which is why it lives here, cross-platform, and
-/// not in the Linux-only `exe` module anymore.
+/// `appmanifest_<app_id>.acf` claims it. Cross-platform: the DRM probe, the
+/// PC tab and "Enviar a Android" all start from it.
 pub(crate) fn find_install_path(app_id: &str) -> Result<PathBuf, String> {
     for lib in library_paths() {
         let manifest = lib

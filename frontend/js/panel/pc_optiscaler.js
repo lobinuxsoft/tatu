@@ -558,7 +558,7 @@ function launchText(report, d) {
     case "already":
       return `Las opciones de lanzamiento de Steam ya cargan <b>${detail}</b>.`;
     case "steam_running":
-      return `Falta ajustar <b>${detail}</b> en las opciones de lanzamiento: Steam está abierto. Hacelo desde la pestaña PC con "Cerrar Steam y aplicar".`;
+      return `Falta ajustar <b>${detail}</b> en las opciones de lanzamiento: Steam está abierto. Hacelo desde la pestaña Gráficos con "Cerrar Steam y aplicar".`;
     case "conflict":
     case "manual":
       return detail;
@@ -588,7 +588,7 @@ function showInstalled(ctx, result) {
       (m.meta.frame_gen
         ? `<li>Frame generation: si lo toma del juego, activá su opción de frame generation (por ejemplo DLSS Frame Generation). En el menú de OptiScaler podés cambiarlo o apagarlo.</li>`
         : "") +
-      `<li>Para sacarlo: pestaña PC → <b>Revertir parche</b>.</li></ol></div>`,
+      `<li>Para sacarlo: pestaña Gráficos → <b>Revertir parche</b>.</li></ol></div>`,
   );
   ctx.refresh();
 }

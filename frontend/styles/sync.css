@@ -1,5 +1,16 @@
-.sync-bar { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin-bottom: 1.2rem; flex-wrap: wrap; }
-.sync-info { font-size: 0.75rem; color: var(--fg-muted); }
-.sync-btn { padding: 0.3rem 0.7rem; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--r); color: var(--accent); cursor: pointer; font-size: 0.75rem; transition: all var(--t-fast); }
-.sync-btn:hover { background: var(--bg-hover); }
+/* Shared by buttons that do something quiet, and the bar that tells how a
+   long job is going (js/job.js). */
+.sync-btn { padding: 0.35rem 0.8rem; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--r); color: var(--accent); cursor: pointer; font-size: 0.78rem; transition: all var(--t-fast); }
+.sync-btn:hover:not(:disabled) { background: var(--bg-hover); }
 .sync-btn:disabled { opacity: 0.4; cursor: default; }
+.job { display: flex; align-items: center; gap: 0.8rem; margin: -0.4rem 0 1rem; padding: 0.5rem 0.8rem; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r); font-size: 0.82rem; color: var(--fg); }
+.job.is-error { border-color: var(--danger-border); }
+.job > #jobText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.job-track { flex: 1; height: 0.5rem; background: var(--bg-3); border-radius: var(--r-sm); overflow: hidden; }
+.job-bar { display: block; height: 100%; background: var(--accent); transition: width var(--t-fast); }
+.job-close { background: none; border: none; color: var(--fg-dim); font-size: 1.1rem; line-height: 1; padding: 0.2rem 0.4rem; cursor: pointer; }
+.is-empty > .lib-tools { display: none; }
+.empty-library { max-width: 30rem; margin: 2.5rem auto; padding: 1.6rem; text-align: center; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.empty-library h2 { font-size: 1.1rem; color: var(--accent); margin-bottom: 0.5rem; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
+.empty-library p { color: var(--fg-dim); font-size: 0.88rem; line-height: 1.55; margin-bottom: 1rem; }

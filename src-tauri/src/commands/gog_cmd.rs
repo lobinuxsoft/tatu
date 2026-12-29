@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tatu_net::Cancel;
 use tauri::{Emitter, Manager, State};
@@ -8,12 +9,13 @@ use crate::SharedState;
 use crate::downloads::Downloads;
 use crate::gog_account::{self, GogTokens};
 use crate::gog_download;
+use crate::lookups::Lookups;
 
 /// Delay between per-game title lookups during a library sync — same
 /// politeness convention `drm_cmd`'s bulk sync already uses for PCGamingWiki
 /// / Steam Store, applied here since `api.gog.com` documents no rate limit
 /// either way.
-const GOG_TITLE_LOOKUP_DELAY_MS: u64 = 300;
+const GOG_TITLE_LOOKUP_DELAY: Duration = Duration::from_millis(300);
 
 #[tauri::command]
 pub fn gog_login_url() -> String {
@@ -65,7 +67,10 @@ pub fn fetch_gog_library(
             .ok_or("No hay una cuenta GOG conectada")?
     };
 
+    let cancel = app.state::<Lookups>().begin();
     std::thread::spawn(move || {
+        // Not left behind by Cancel: the new token pair has to be saved, the
+        // old one no longer works.
         let access_token = match refreshed_access_token(&app, &tokens) {
             Ok(t) => t,
             Err(e) => {
@@ -74,9 +79,11 @@ pub fn fetch_gog_library(
             }
         };
 
-        let ids = match gog_account::fetch_owned_game_ids(&access_token) {
-            Ok(ids) => ids,
-            Err(e) => {
+        let token = access_token.clone();
+        let owned = tatu_net::run(&cancel, move || gog_account::fetch_owned_game_ids(&token));
+        let ids = match owned.map_err(String::from) {
+            Ok(Ok(ids)) => ids,
+            Ok(Err(e)) | Err(e) => {
                 let _ = app.emit("gog_library_error", e);
                 return;
             }
@@ -85,13 +92,17 @@ pub fn fetch_gog_library(
         let total = ids.len();
         let mut games = Vec::with_capacity(total);
         for (i, id) in ids.into_iter().enumerate() {
-            let game = gog_account::resolve_details(id);
+            let Ok(game) = tatu_net::run(&cancel, move || gog_account::resolve_details(id)) else {
+                // Half a library must not replace the one already saved.
+                let _ = app.emit("gog_library_error", "Cancelado");
+                return;
+            };
             let _ = app.emit(
                 "gog_library_progress",
                 serde_json::json!({ "current": i + 1, "total": total, "game": game }),
             );
             games.push(game);
-            std::thread::sleep(std::time::Duration::from_millis(GOG_TITLE_LOOKUP_DELAY_MS));
+            let _ = cancel.sleep(GOG_TITLE_LOOKUP_DELAY);
         }
 
         let state: tauri::State<'_, SharedState> = app.state();

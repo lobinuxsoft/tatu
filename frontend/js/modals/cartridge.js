@@ -1,6 +1,7 @@
 import { invoke } from "../tauri.js";
 import { state } from "../state.js";
 import { esc, formatBytes } from "../utils.js";
+import { driveTag } from "./drive_tag.js";
 import { renderFormatConfirm } from "./format_cartridge.js";
 
 // Guards against a leaked timer if the modal is closed mid-poll or a second
@@ -75,21 +76,14 @@ async function showDriveList(gameId, gameName) {
 
     let html = "";
     for (const { drive, ready } of rows) {
-      // Read-only blocks both formatting (blank drive) and installing
+      // Read-only blocks both formatting (not a cartridge yet) and installing
       // (steamapps/ needs write access), so it's a dead end either way. An
       // unmounted drive isn't a dead end though — clicking it mounts it.
       const disabled = drive.read_only ? " disabled" : "";
-      const tag = drive.read_only
-        ? `<span class="drive-tag drive-tag-blank">🔒 Solo lectura</span>`
-        : !drive.mount_point
-          ? `<span class="drive-tag drive-tag-blank">Sin montar</span>`
-          : ready
-            ? `<span class="drive-tag drive-tag-ready">Cartucho existente</span>`
-            : `<span class="drive-tag drive-tag-blank">Vacío</span>`;
       html +=
-        `<div class="collection-row${disabled}" data-id="${esc(drive.id)}">` +
+        `<div class="collection-row${disabled}" role="button" tabindex="0" aria-disabled="${!!disabled}" data-id="${esc(drive.id)}">` +
         `<span class="collection-name">${esc(drive.label || "Sin nombre")}</span>` +
-        `<span class="collection-count">${formatBytes(drive.total_bytes)} ${tag}</span>` +
+        `<span class="collection-count">${formatBytes(drive.total_bytes)} ${driveTag(drive, ready)}</span>` +
         `</div>`;
     }
     el.innerHTML = html;

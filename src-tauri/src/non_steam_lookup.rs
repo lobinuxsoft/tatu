@@ -180,9 +180,8 @@ fn parse_app_details(body: &serde_json::Value, app_id: u64) -> Option<AppDetails
 }
 
 /// An exact normalized-name match if HowLongToBeat has one, otherwise its
-/// first (most popular) result, the same pick the Steam tab makes. The user
-/// sees the matched name before saving.
-fn best_hltb_match(results: Vec<HltbResult>, title: &str) -> Option<HltbResult> {
+/// first (most popular) result.
+pub fn best_hltb_match(results: Vec<HltbResult>, title: &str) -> Option<HltbResult> {
     let target = normalize_title(title);
     let exact = results
         .iter()

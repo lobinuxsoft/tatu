@@ -11,11 +11,7 @@ export const state = {
   completedGog: new Set(),
   completedEgs: new Set(),
   achProgress: {},
-  tog: { game: true, mp: false, tool: false, demo: false },
-  sf: "all",
   q: "",
-  gogQ: "",
-  egsQ: "",
   favorites: new Set(),
   hltbCache: {},
   drmCache: {},
@@ -28,22 +24,17 @@ export const state = {
   // asked from the backend at startup and again every time the filter is
   // turned on, never persisted.
   installed: { steam: new Set(), gog: new Set(), egs: new Set() },
-  // One flag for the Steam/GOG/EGS tabs: turned on in one, on in all three.
-  onlyInstalled: false,
-  sortMode: "alpha",
-  pf: "all",
+  // What the library shows (library/view.js holds the options). No `store`
+  // means all of them.
+  view: { store: "", status: "all", order: "name", only: new Set(), length: "", elsewhere: "", also: new Set() },
   panelOpen: false,
   panelGameId: null,
+  // The saved library has been read: only then is "no games" an answer.
+  loaded: false,
   hasConfig: false,
-  // False on Windows until the Win32 memory backend lands (#181). The whole
-  // Cheats tab is dropped rather than disabled: the commands behind it are
-  // not registered in that build, so every control would throw on click.
-  cheatsSupported: true,
+  gogConnected: false,
+  egsConnected: false,
 };
 
 export const TL = { tool: "Tool", mp: "MP", demo: "Demo" };
 export const TC = { tool: "tag-tool", mp: "tag-mp", demo: "tag-demo" };
-export const AL = [
-  "#","A","B","C","D","E","F","G","H","I","J","K","L","M",
-  "N","O","P","Q","R","S","T","U","V","W","X","Y","Z",
-];

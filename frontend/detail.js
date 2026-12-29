@@ -12,13 +12,14 @@ import { closeCartridgeModal } from "./js/modals/cartridge.js";
 import { closeGogCartridgeModal } from "./js/modals/gog_cartridge.js";
 import { closeEgsCartridgeModal } from "./js/modals/egs_cartridge.js";
 import { closeNonSteamCartridgeModal } from "./js/modals/non_steam_cartridge.js";
-import { installModalA11y } from "./js/modals/a11y.js";
+import { installModalA11y, installRowKeys } from "./js/modals/a11y.js";
 
 initTheme();
 installExternalLinks();
 installLightbox();
 installCardTilt();
 installModalA11y();
+installRowKeys();
 
 // Steam's install (trigger-and-poll through Steam itself) and GOG's
 // (Tatu downloads the bytes, #243) are different enough flows to need
@@ -38,9 +39,9 @@ document.getElementById("cartridgeOverlay").addEventListener("click", e => {
 // drew anything. That transfer time was the entire "feels hung" symptom
 // reported live (2026-08-28): a blank window with no spinner while it
 // happened. get_game_context asks only for the one game this window
-// actually needs — everything else (info, achievements, cards, cheats) was
-// already its own targeted per-game fetch inside loaders.js/cheats_view.js,
-// never read from this bulk snapshot at all.
+// actually needs — everything else (info, achievements, cards) was
+// already its own targeted per-game fetch inside loaders.js, never read from
+// this bulk snapshot at all.
 async function loadSteamGameContext(gameId) {
   const ctx = await invoke("get_game_context", { appId: gameId });
   state.G = ctx.game ? [ctx.game] : [];
@@ -100,12 +101,6 @@ async function show(target) {
 }
 
 async function boot() {
-  try {
-    state.cheatsSupported = await invoke("cheats_supported");
-  } catch (_) {
-    state.cheatsSupported = false;
-  }
-
   const target = await invoke("detail_target");
   try {
     await show(target);

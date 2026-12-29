@@ -23,6 +23,17 @@ function focusables(modal) {
   );
 }
 
+// Rows that act as buttons (`role="button"` on something that isn't one):
+// Enter and Space do what a click does.
+export function installRowKeys() {
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (!e.target.matches?.('[role="button"]:not(button)')) return;
+    e.preventDefault();
+    e.target.click();
+  });
+}
+
 export function installModalA11y() {
   const overlays = [...document.querySelectorAll(".modal-overlay")];
   const returnTo = new Map();

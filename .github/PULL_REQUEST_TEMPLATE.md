@@ -25,10 +25,7 @@ IMPORTANT REMINDERS:
 
 <!-- Check the components affected by this PR -->
 - [ ] `tracker` — Tauri desktop application (UI + Tauri commands)
-- [ ] `bridge` — Win32 worker (--launch / --connect modes)
-- [ ] `launcher` — Steam compatibility tool (Linux ELF)
-- [ ] `cheat-runtime` — Linux ptrace backend / pure-logic engine
-- [ ] `proto` — Wire types (bincode 2 + serde)
+- [ ] `launcher` — Cartridge launcher (Godot)
 - [ ] `ci` — Workflows, build scripts
 - [ ] `documentation`
 

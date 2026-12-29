@@ -1,10 +1,9 @@
 //! Set a Steam game's launch options by editing `localconfig.vdf`.
 //!
-//! Used to apply `WINEDLLOVERRIDES=winhttp=n,b` so Proton/Wine loads the Mono
-//! collector we drop next to the game exe (see [`crate::prereqs`]). Steam
-//! rewrites `localconfig.vdf` on shutdown, so edits only stick while Steam is
-//! closed — [`set_winhttp_override`] refuses to run otherwise rather than
-//! silently losing the change.
+//! Used for OptiScaler's `WINEDLLOVERRIDES` entry and GE-Proton's switches.
+//! Steam rewrites `localconfig.vdf` on shutdown, so edits only stick while
+//! Steam is closed — [`update_app_launch_options`] refuses to run otherwise
+//! rather than silently losing the change.
 
 mod override_merge;
 mod vdf;
@@ -13,8 +12,8 @@ pub use override_merge::{
     AddOverride, add_override, get_env, override_mode, remove_override, set_env,
 };
 
-/// Every read-modify-write of `localconfig.vdf`: two edits at once (two games,
-/// or a game and the Mono collector) would otherwise lose one of them.
+/// Every read-modify-write of `localconfig.vdf`: two edits at once (two games)
+/// would otherwise lose one of them.
 static EDIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 use std::fs;
@@ -43,57 +42,6 @@ pub enum LaunchOptError {
     },
     #[error("editing localconfig.vdf: {0}")]
     Vdf(#[from] vdf::VdfError),
-}
-
-/// What the edit did, for the UI's toast.
-#[derive(Debug, serde::Serialize)]
-pub struct LaunchOptOutcome {
-    /// `false` when the override was already present (no write performed).
-    pub changed: bool,
-    /// The launch options before the edit (empty if the app had none).
-    pub old_value: String,
-    /// The launch options after the edit.
-    pub new_value: String,
-    /// The localconfig.vdf path that was (or would be) edited.
-    pub config_path: String,
-}
-
-/// Apply `WINEDLLOVERRIDES=winhttp=n,b` to `app_id`'s launch options, merging
-/// into whatever the user already had. No-op (with `changed: false`) if the
-/// override is already present. Fails if Steam is running.
-pub fn set_winhttp_override(app_id: &str) -> Result<LaunchOptOutcome, LaunchOptError> {
-    let _edit = EDIT.lock().unwrap_or_else(|e| e.into_inner());
-    if is_steam_running() {
-        return Err(LaunchOptError::SteamRunning);
-    }
-
-    let path = localconfig_path(current_account()?)?;
-    let src = fs::read_to_string(&path).map_err(|source| LaunchOptError::Io {
-        path: path.clone(),
-        source,
-    })?;
-
-    let old_value = vdf::read_launch_options(&src, app_id)?.unwrap_or_default();
-    let path_str = path.display().to_string();
-
-    let Some(new_value) = override_merge::merge_winhttp(&old_value) else {
-        return Ok(LaunchOptOutcome {
-            changed: false,
-            new_value: old_value.clone(),
-            old_value,
-            config_path: path_str,
-        });
-    };
-
-    let edited = vdf::set_launch_options(&src, app_id, &new_value)?;
-    write_atomic(&path, edited.as_bytes())?;
-
-    Ok(LaunchOptOutcome {
-        changed: true,
-        old_value,
-        new_value,
-        config_path: path_str,
-    })
 }
 
 /// The account whose launch options Steam uses next — the one logged in

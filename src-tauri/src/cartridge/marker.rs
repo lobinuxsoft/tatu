@@ -96,8 +96,14 @@ pub struct CartridgeMarker {
     pub label: String,
     pub apps: Vec<CartridgeApp>,
     pub created_at: u64,
-    /// MD5 over every field above — label + app list + timestamps, never
-    /// the installed games' own bytes. Recomputing this costs microseconds
+    /// The apps "Preparar launcher" went through the last time it finished,
+    /// so the Cartucho tab can tell which ones came after. `None` on a
+    /// cartridge that never went through it, or did before this field
+    /// existed. Out of the checksum, same reasoning as `standalone` above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepared: Option<Vec<u64>>,
+    /// MD5 over the version, label, app list and timestamp, never the
+    /// installed games' own bytes. Recomputing this costs microseconds
     /// even on a full library, unlike hashing the actual game files: file
     /// integrity for those already belongs to Steam's own manifest
     /// verification. This only proves the marker was written by Tatu
@@ -115,7 +121,23 @@ impl CartridgeMarker {
             label,
             apps,
             created_at,
+            prepared: None,
             checksum,
+        }
+    }
+
+    /// This same cartridge with another app list and a fresh checksum. An
+    /// app that left the list is no longer prepared: if it comes back, it
+    /// comes back without its art.
+    fn with_apps(self, apps: Vec<CartridgeApp>) -> Self {
+        let prepared = self.prepared.map(|ids| {
+            ids.into_iter()
+                .filter(|id| apps.iter().any(|a| a.app_id == *id))
+                .collect()
+        });
+        Self {
+            prepared,
+            ..Self::new(apps, self.created_at)
         }
     }
 
@@ -241,11 +263,10 @@ pub fn add_app(mount_point: &Path, app: CartridgeApp) -> Result<(), String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut marker = read_marker(mount_point)
         .ok_or_else(|| format!("{} has no valid cartridge marker", mount_point.display()))?;
-    marker.apps.retain(|a| a.app_id != app.app_id);
-    marker.apps.push(app);
-
-    let rebuilt = CartridgeMarker::new(marker.apps, marker.created_at);
-    persist(mount_point, &rebuilt)
+    let mut apps = std::mem::take(&mut marker.apps);
+    apps.retain(|a| a.app_id != app.app_id);
+    apps.push(app);
+    persist(mount_point, &marker.with_apps(apps))
 }
 
 /// Drops `ids` from the marker's app list, if present, and rewrites it —
@@ -259,19 +280,15 @@ pub fn remove_apps(mount_point: &Path, ids: &[u64]) -> Result<(), String> {
     let _guard = EDIT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(marker) = read_marker(mount_point) else {
+    let Some(mut marker) = read_marker(mount_point) else {
         return Ok(());
     };
     if !marker.apps.iter().any(|a| ids.contains(&a.app_id)) {
         return Ok(());
     }
-    let kept: Vec<CartridgeApp> = marker
-        .apps
-        .into_iter()
-        .filter(|a| !ids.contains(&a.app_id))
-        .collect();
-    let rebuilt = CartridgeMarker::new(kept, marker.created_at);
-    persist(mount_point, &rebuilt)
+    let mut kept = std::mem::take(&mut marker.apps);
+    kept.retain(|a| !ids.contains(&a.app_id));
+    persist(mount_point, &marker.with_apps(kept))
 }
 
 /// Flip `standalone` on an already-recorded app, record its resolved main
@@ -292,8 +309,25 @@ pub fn set_standalone(mount_point: &Path, app_id: u64, exe_path: String) -> Resu
     app.standalone = true;
     app.exe_path = exe_path;
 
-    let rebuilt = CartridgeMarker::new(marker.apps, marker.created_at);
-    persist(mount_point, &rebuilt)
+    let apps = std::mem::take(&mut marker.apps);
+    persist(mount_point, &marker.with_apps(apps))
+}
+
+/// Records that "Preparar launcher" finished for `ids`.
+pub fn mark_prepared(mount_point: &Path, ids: Vec<u64>) -> Result<(), String> {
+    let _guard = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut marker = read_marker(mount_point)
+        .ok_or_else(|| format!("{} has no valid cartridge marker", mount_point.display()))?;
+    marker.prepared = Some(ids);
+    let apps = std::mem::take(&mut marker.apps);
+    persist(mount_point, &marker.with_apps(apps))
+}
+
+/// The apps the launcher was last prepared for, `None` when it isn't known.
+pub fn prepared_apps(mount_point: &Path) -> Option<Vec<u64>> {
+    read_marker(mount_point)?.prepared
 }
 
 /// Rewrite the app list in caller-supplied order and persist it (#272) — the
@@ -308,7 +342,7 @@ pub fn reorder_apps(mount_point: &Path, order: &[u64]) -> Result<(), String> {
     let _guard = EDIT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let marker = read_marker(mount_point)
+    let mut marker = read_marker(mount_point)
         .ok_or_else(|| format!("{} has no valid cartridge marker", mount_point.display()))?;
 
     if order.len() != marker.apps.len()
@@ -319,7 +353,7 @@ pub fn reorder_apps(mount_point: &Path, order: &[u64]) -> Result<(), String> {
         return Err("El orden recibido no coincide con los juegos del cartucho".to_string());
     }
 
-    let mut apps = marker.apps;
+    let mut apps = std::mem::take(&mut marker.apps);
     // A repeated id passes the checks above (same length, every id known)
     // but runs out of apps to take on its second use; that used to panic
     // and close TATU (#381). It's the same stale list, so the same refusal.
@@ -331,8 +365,7 @@ pub fn reorder_apps(mount_point: &Path, order: &[u64]) -> Result<(), String> {
         reordered.push(apps.remove(idx));
     }
 
-    let rebuilt = CartridgeMarker::new(reordered, marker.created_at);
-    persist(mount_point, &rebuilt)
+    persist(mount_point, &marker.with_apps(reordered))
 }
 
 #[allow(dead_code)]
@@ -490,6 +523,41 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_marker(dir.path()).unwrap();
         assert!(set_standalone(dir.path(), 1, String::new()).is_err());
+    }
+
+    #[test]
+    fn prepared_survives_edits_and_forgets_removed_apps() {
+        let dir = tempfile::tempdir().unwrap();
+        write_marker(dir.path()).unwrap();
+        add_app(dir.path(), app(1, "A")).unwrap();
+        add_app(dir.path(), app(2, "B")).unwrap();
+        assert_eq!(prepared_apps(dir.path()), None);
+
+        mark_prepared(dir.path(), vec![1, 2]).unwrap();
+        add_app(dir.path(), app(3, "C")).unwrap();
+        reorder_apps(dir.path(), &[3, 2, 1]).unwrap();
+        set_standalone(dir.path(), 2, "GOG/B/b.exe".to_string()).unwrap();
+        assert_eq!(prepared_apps(dir.path()), Some(vec![1, 2]));
+
+        remove_apps(dir.path(), &[1]).unwrap();
+        add_app(dir.path(), app(1, "A")).unwrap();
+        assert_eq!(prepared_apps(dir.path()), Some(vec![2]));
+    }
+
+    /// Cartridges made before `prepared` existed don't have it, and must
+    /// stay recognized: otherwise they would be offered for formatting.
+    #[test]
+    fn marker_without_prepared_is_still_a_cartridge() {
+        let dir = tempfile::tempdir().unwrap();
+        write_marker(dir.path()).unwrap();
+        add_app(dir.path(), app(379720, "DOOM")).unwrap();
+
+        let json = fs::read_to_string(dir.path().join(MARKER_FILENAME)).unwrap();
+        assert!(!json.contains("prepared"));
+        assert!(has_cartridge_structure(dir.path()));
+
+        mark_prepared(dir.path(), vec![379720]).unwrap();
+        assert!(has_cartridge_structure(dir.path()));
     }
 
     #[test]

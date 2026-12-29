@@ -1,11 +1,11 @@
 import { invoke, getCurrentWindow } from "../tauri.js";
 import { state } from "../state.js";
-import { clearLoadingTasks } from "../loading.js";
 import { esc } from "../utils.js";
 import { openNonSteamCartridgeModal } from "../modals/non_steam_cartridge.js";
 import { artworkTabHtml, installArtworkTabHandlers } from "./artwork_tab.js";
 import { gameNativeTabHtml, installGameNativeTab } from "./gamenative_tab.js";
 import { pcTabHtml, installPcTab } from "./pc_tab.js";
+import { installDetailActions } from "./detail_actions.js";
 import { metaFormHtml, installMetaForm } from "./non_steam_meta.js";
 import {
   detailHeaderShell,
@@ -20,7 +20,7 @@ import {
 
 // Same shared window template as Steam/GOG (#328, live feedback: a
 // Non-Steam entry looked nothing like the other two) — one "Info" tab,
-// same reasoning as GOG's renderer: no achievements/cards/cheats, those
+// same reasoning as GOG's renderer: no achievements/cards, those
 // are real Steam APIs a shortcut has no equivalent of. The one thing this
 // source needs that neither other one does is the SteamAppID field itself
 // — Steam/GOG both already know their own id, a shortcut has none until
@@ -28,9 +28,7 @@ import {
 export function renderNonSteamDetail(game) {
   // See renderGogDetail: drops answers meant for a previous game.
   state.panelGameId = `non_steam:${game.id}`;
-  clearLoadingTasks();
   let infoHtml =
-    `<div class="detail-info-row"><button class="cartridge-btn" id="nsCartridgeBtn">💾 Instalar en cartucho</button></div>` +
     appIdRow(game) +
     infoRow("Ejecutable", esc(game.exe)) +
     installRootRow(game) +
@@ -38,15 +36,15 @@ export function renderNonSteamDetail(game) {
     `<div id="dpNsPreview"></div>`;
 
   document.getElementById("detailContent").innerHTML =
-    detailHeaderShell(game.name, `<span>Non-Steam</span>`, headerImg("")) +
+    detailHeaderShell(game.name, `<span>Acceso directo</span>`, headerImg("")) +
     detailTabsShell([
-      { key: "info", label: "Info", initialHtml: infoHtml },
+      { key: "info", label: "Resumen", initialHtml: infoHtml },
       { key: "arte", label: "Arte", initialHtml: artworkTabHtml() },
-      { key: "pc", label: "PC", right: true, initialHtml: pcTabHtml() },
-      { key: "gamenative", label: "GameNative", right: true, initialHtml: gameNativeTabHtml() },
+      { key: "pc", label: "Gráficos", right: true, initialHtml: pcTabHtml() },
+      { key: "gamenative", label: "Android", right: true, initialHtml: gameNativeTabHtml() },
     ]);
   installDetailTabSwitcher();
-  document.getElementById("nsCartridgeBtn").onclick = () => openNonSteamCartridgeModal(game.id);
+  installDetailActions({ source: "non_steam", id: game.id, onCartridge: () => openNonSteamCartridgeModal(game.id) });
   installArtworkTabHandlers(game.id, game.name);
   installGameNativeTab("non_steam", game.id, game.name);
   installPcTab("non_steam", game.id);

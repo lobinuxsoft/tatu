@@ -1,19 +1,17 @@
 import { invoke } from "../tauri.js";
 import { cancelScope } from "../downloads.js";
+import { state } from "../state.js";
 import { esc, formatBytes } from "../utils.js";
+import { libraryEntries, STORES } from "../library/entries.js";
+import { renderLibrarySoon } from "../library/library.js";
+import { driveTag } from "../modals/drive_tag.js";
 import { renderFormatConfirm } from "../modals/format_cartridge.js";
 
-// Short labels for the same Preservability kinds the Steam tab's filter
-// buttons already use (see index.html's #presRow) — no need for a second
-// vocabulary here.
-const PRES_LABEL = {
-  trivial: "💾 Trivial",
-  easy: "🔧 Easy (Goldberg)",
-  alternative: "🍬 GOG",
-  removed: "💧 Removido",
-  hard: "🧱 Difícil",
-  unknown: "? Desconocido",
-};
+const games = n => `${n} ${n === 1 ? "juego" : "juegos"}`;
+
+// "Preparar launcher" writes to the drive for minutes: opening the tab again
+// must not draw over it.
+let busy = false;
 
 function body() {
   return document.getElementById("cartridgeManageBody");
@@ -23,80 +21,101 @@ function body() {
 // scan each time rather than a cached one, since what's physically plugged
 // in can change between visits.
 export async function openCartridgeManagePanel() {
-  await showDriveList();
+  if (!busy) await showDrives();
 }
 
-// Lists EVERY removable drive, cartridge or not (#232) — formatting used to
-// only be reachable through a specific game's "Instalar en un cartucho"
-// modal, which meant there was no direct way to just turn a blank drive
-// into a cartridge (or wipe and redo one) without that detour.
-async function showDriveList() {
+// EVERY removable drive, cartridge or not (#232). The cartridge comes first
+// and open, since it's what one comes here for; the rest wait below, each
+// with what can be done with it. `openId` picks which cartridge to open when
+// there are several.
+async function showDrives(openId) {
   const el = body();
   el.innerHTML = `<div class="loading"><div class="spinner"></div><br>Buscando discos...</div>`;
+  let drives;
   try {
-    const drives = await invoke("list_removable_drives");
-    const withStatus = [];
+    drives = await invoke("list_removable_drives");
     for (const drive of drives) {
-      const isCartridge =
+      drive.isCartridge =
         !!drive.mount_point && (await invoke("has_cartridge_structure", { mountPoint: drive.mount_point }));
-      withStatus.push({ drive, isCartridge });
     }
-
-    if (!withStatus.length) {
-      el.innerHTML = `<div class="cartridge-warn">No hay ningún disco removible conectado.</div>`;
-      return;
-    }
-
-    let html = `<div class="cartridge-guide">Elegí un disco — los ya armados abren su gestión, el resto se puede formatear como cartucho nuevo:</div>`;
-    for (const { drive, isCartridge } of withStatus) {
-      html +=
-        `<div class="collection-row" data-id="${esc(drive.id)}">` +
-        `<span class="collection-name">${esc(drive.label || "Sin nombre")}</span>` +
-        `<span class="collection-count">${formatBytes(drive.total_bytes)}${isCartridge ? " · Cartucho" : " · Sin formatear"}</span></div>`;
-    }
-    el.innerHTML = html;
-    el.onclick = e => {
-      const row = e.target.closest(".collection-row");
-      if (!row) return;
-      const picked = withStatus.find(d => d.drive.id === row.dataset.id);
-      if (!picked) return;
-      if (picked.isCartridge) {
-        showCartridge(picked.drive);
-      } else {
-        showFormatConfirm(picked.drive);
-      }
-    };
   } catch (e) {
     el.innerHTML = `<div class="cartridge-warn">Error al leer discos: ${esc(String(e))}</div>`;
+    return;
+  }
+
+  const cartridges = drives.filter(d => d.isCartridge);
+  const open = cartridges.find(d => d.id === openId) || cartridges[0];
+  const others = drives.filter(d => d !== open);
+  el.innerHTML =
+    `<div class="cart-page"><div id="cartOpen"></div>` +
+    (open ? "" : `<div class="settings-card"><h2>${drives.length ? "Ningún cartucho conectado" : "Conectá un disco"}</h2>` +
+      `<p class="account-hint">Un cartucho es un disco o un pendrive con tus juegos, para jugar en otra PC. ` +
+      `${drives.length ? "Podés armar uno con alguno de estos discos." : "No hay ningún disco removible conectado."}</p>` +
+      `<button type="button" class="sync-btn" id="cartRescan">Buscar de nuevo</button></div>`) +
+    (others.length ? `<div class="settings-card" id="cartOthers"><h2>${open ? "Otros discos" : "Discos conectados"}</h2>${others.map(driveRow).join("")}</div>` : "") +
+    `</div>`;
+  const rescan = document.getElementById("cartRescan");
+  if (rescan) rescan.onclick = () => showDrives();
+  el.onclick = e => {
+    const btn = e.target.closest("[data-drive]");
+    if (!btn) return;
+    const drive = others.find(d => d.id === btn.dataset.drive);
+    if (drive.isCartridge) showDrives(drive.id);
+    else if (!drive.mount_point) openUnmounted(drive);
+    else showFormatConfirm(drive);
+  };
+  if (open) await showCartridge(open);
+}
+
+function driveRow(drive) {
+  // Anything that isn't a cartridge could only be formatted, which the
+  // backend refuses on a read-only drive.
+  const action = drive.isCartridge ? "Abrir"
+    : drive.read_only ? ""
+    : drive.mount_point ? "Convertir en cartucho…" : "Revisar…";
+  return (
+    `<div class="cart-row" data-id="${esc(drive.id)}">` +
+    `<div class="cart-row-text"><b>${esc(drive.label || "Sin nombre")}</b> <small>${formatBytes(drive.total_bytes)}</small><br>${driveTag(drive, drive.isCartridge)}</div>` +
+    (action ? `<button type="button" class="cartridge-btn-secondary" data-drive="${esc(drive.id)}">${action}</button>` : "") +
+    `</div>`
+  );
+}
+
+// An unmounted drive can't be told apart from a finished cartridge, so it is
+// mounted and checked before offering to wipe it. One that won't mount (no
+// filesystem yet, or a damaged one) can still be formatted.
+async function openUnmounted(drive) {
+  body().innerHTML = `<div class="loading"><div class="spinner"></div><br>Montando disco...</div>`;
+  try {
+    const mountPoint = await invoke("mount_cartridge", { device: drive.id });
+    if (await invoke("has_cartridge_structure", { mountPoint })) {
+      await showDrives(drive.id);
+    } else {
+      showFormatConfirm({ ...drive, mount_point: mountPoint });
+    }
+  } catch {
+    showFormatConfirm(drive, {
+      contents: "No pude leer este disco, así que no sé qué tiene. Si puede haber algo tuyo, revisalo antes de seguir.",
+    });
   }
 }
 
-function showFormatConfirm(drive) {
+function showFormatConfirm(drive, { contents } = {}) {
   const el = body();
-  renderFormatConfirm(el, drive, {
-    onCancel: () => showDriveList(),
-    onSuccess: fresh => showCartridge(fresh),
+  el.onclick = null;
+  el.innerHTML = `<div class="cart-page"><div class="settings-card" id="cartFormat"></div></div>`;
+  const card = document.getElementById("cartFormat");
+  renderFormatConfirm(card, drive, {
+    contents,
+    onCancel: () => showDrives(drive.id),
+    onSuccess: fresh => showDrives(fresh.id),
     onError: msg => {
-      el.innerHTML =
+      card.innerHTML =
         `<div class="cartridge-warn">${esc(msg)}</div>` +
         `<div class="cartridge-actions"><button class="cartridge-btn-secondary" id="cartFormatBack">Volver</button></div>`;
-      document.getElementById("cartFormatBack").onclick = () => showDriveList();
+      document.getElementById("cartFormatBack").onclick = () => showDrives();
     },
   });
-}
-
-async function showCartridge(drive) {
-  const el = body();
-  el.innerHTML = `<div class="loading"><div class="spinner"></div><br>Leyendo cartucho...</div>`;
-  try {
-    const apps = await invoke("list_cartridge_apps", { mountPoint: drive.mount_point });
-    // Best-effort (#228): the app list is the important part, a usage scan
-    // failing (a mid-eject race, an odd filesystem) shouldn't block it.
-    const usage = await invoke("get_cartridge_usage", { mountPoint: drive.mount_point }).catch(() => null);
-    renderCartridge(drive, apps, usage);
-  } catch (e) {
-    el.innerHTML = `<div class="cartridge-warn">Error al leer el cartucho: ${esc(String(e))}</div>`;
-  }
 }
 
 // Stable per-game color: hashed from the app_id rather than array index, so
@@ -144,83 +163,175 @@ function renderUsage(usage) {
 
   return (
     `<div class="cartridge-usage">` +
-    `<div class="cartridge-usage-summary">${formatBytes(usage.free_bytes)} libres de ${formatBytes(usage.total_bytes)}</div>` +
     `<div class="cartridge-usage-bar">${bar}${freeBar}</div>` +
     `<div class="cartridge-usage-legend">${legend}</div>` +
     `</div>`
   );
 }
 
+// What it takes to play a game from the cartridge. The launcher only starts by itself what is marked `standalone`;
+// a Steam game that isn't goes through Steam.
+function howItRuns(app) {
+  if (app.standalone) return ["ok", app.source === "steam" ? "Anda sin Steam" : "Anda sin la tienda"];
+  if (app.source === "steam" && app.preservability?.kind === "easy") {
+    return ["warn", "Va a andar sin Steam cuando prepares el launcher"];
+  }
+  return ["warn", `Necesita ${app.source === "steam" ? "Steam" : "la tienda"}`];
+}
+
+// The three things a cartridge needs before leaving with it, and which one is
+// missing. `usage` and `prepared` arrive after the list: until then the
+// launcher step says it's being checked.
+function renderSteps(apps, usage, prepared) {
+  const step = (kind, title, text) => `<div class="cart-step is-${kind}"><b>${title}</b>${text}</div>`;
+  const bytes = usage ? usage.apps.reduce((n, a) => n + a.bytes, 0) : 0;
+  const added = prepared ? apps.filter(a => !prepared.includes(a.app_id)).length : 0;
+  let launcher;
+  if (prepared === undefined) launcher = step("wait", "Launcher", "Revisando...");
+  else if (!apps.length) launcher = step("wait", "Launcher", "Se prepara cuando haya juegos");
+  else if (usage && !usage.launcher_bytes) launcher = step("now", "Falta preparar el launcher", "Es el programa que abre los juegos en la otra PC");
+  else if (added) launcher = step("now", "Falta preparar el launcher", `Agregaste ${games(added)} desde la última vez`);
+  else if (prepared) launcher = step("done", "Launcher listo", "Ya podés llevar el cartucho a otra PC");
+  else launcher = step("wait", "Launcher copiado", "Si después agregaste juegos, preparalo de nuevo");
+  return (
+    step("done", "Disco armado", usage ? `${formatBytes(usage.free_bytes)} libres de ${formatBytes(usage.total_bytes)}` : "Listo para usar") +
+    (apps.length
+      ? step("done", `${games(apps.length)} en el cartucho`, bytes ? `${formatBytes(bytes)} en total` : "")
+      : step("now", "Falta llevar juegos", "Con «Llevar al cartucho», en la ficha de cada uno")) +
+    launcher
+  );
+}
+
 // Row order IS the launcher's display order (#272) — `main.gd::_load_apps`
 // just iterates the marker's `apps` array as-is, so up/down here plus a
-// persist call is the entire feature, no new marker field involved.
-function renderAppRows(apps) {
-  if (!apps.length) {
-    return `<div class="cartridge-warn">Este cartucho todavía no tiene juegos instalados.</div>`;
-  }
+// persist call is the entire feature.
+function renderAppRows(apps, usage) {
+  if (!apps.length) return `<p class="account-hint">Este cartucho todavía no tiene juegos.</p>`;
+  const icons = new Map(libraryEntries().map(e => [`${e.source}:${e.id}`, e.icon]));
   return apps
     .map((app, i) => {
-      const pres = PRES_LABEL[app.preservability && app.preservability.kind] || PRES_LABEL.unknown;
-      const standalone = app.standalone ? " · standalone" : "";
+      const [kind, text] = howItRuns(app);
+      const icon = icons.get(`${app.source}:${app.app_id}`);
+      const bytes = usage?.apps.find(a => a.app_id === app.app_id)?.bytes;
+      const name = esc(app.name);
       return (
-        `<div class="collection-row" data-app-id="${app.app_id}">` +
-        `<input type="checkbox" class="cartridge-pick" data-remove-pick title="Seleccionar para quitar">` +
-        `<span class="collection-name">${esc(app.name)}</span>` +
-        `<span class="collection-count">${pres}${standalone}</span>` +
+        `<div class="cart-row" data-app-id="${app.app_id}">` +
+        `<input type="checkbox" class="cartridge-pick" data-remove-pick aria-label="Elegir ${name} para quitar">` +
+        (icon ? `<img src="${esc(icon)}" alt="" loading="lazy">` : '<span class="lib-noicon"></span>') +
+        `<div class="cart-row-text"><b>${name}</b><br><small class="is-${kind}">${STORES[app.source]?.label || "Steam"} · ${text}</small></div>` +
+        `<small>${bytes ? formatBytes(bytes) : ""}</small>` +
         `<span class="cartridge-reorder-btns">` +
-        `<button class="cartridge-btn-icon" data-reorder="up" ${i === 0 ? "disabled" : ""} title="Subir">▲</button>` +
-        `<button class="cartridge-btn-icon" data-reorder="down" ${i === apps.length - 1 ? "disabled" : ""} title="Bajar">▼</button>` +
+        `<button type="button" class="cartridge-btn-icon" data-reorder="up" ${i === 0 ? "disabled" : ""} aria-label="Subir ${name}">▲</button>` +
+        `<button type="button" class="cartridge-btn-icon" data-reorder="down" ${i === apps.length - 1 ? "disabled" : ""} aria-label="Bajar ${name}">▼</button>` +
         `</span></div>`
       );
     })
     .join("");
 }
 
-function renderCartridge(drive, apps, usage) {
-  const el = body();
-
+// `notice` is what the last "Preparar launcher" had to say, kept on screen
+// after the cartridge is read again.
+async function showCartridge(drive, notice = "") {
+  const el = document.getElementById("cartOpen");
+  el.innerHTML = `<div class="loading"><div class="spinner"></div><br>Leyendo cartucho...</div>`;
+  let apps;
+  try {
+    apps = await invoke("list_cartridge_apps", { mountPoint: drive.mount_point });
+  } catch (e) {
+    el.innerHTML = `<div class="cartridge-warn">Error al leer el cartucho: ${esc(String(e))}</div>`;
+    return;
+  }
+  // The library marks what is on the cartridge; this is the freshest answer.
+  for (const app of apps) state.cartridgeCache.add(`${app.source}:${app.app_id}`);
+  renderLibrarySoon();
+  const name = esc(drive.label || drive.id);
+  const locked = drive.read_only ? " disabled" : "";
   el.innerHTML =
-    `<div class="cartridge-guide">Cartucho: <b>${esc(drive.label || drive.id)}</b> ` +
-    `(${formatBytes(drive.total_bytes)}) — ${apps.length} juego(s)</div>` +
-    renderUsage(usage) +
-    `<div id="cartAppRows">${renderAppRows(apps)}</div>` +
+    `<div class="settings-card"><div class="cart-head"><h2>${name}</h2>${driveTag(drive, true)}` +
+    `<button type="button" class="cartridge-btn-secondary" id="cartAddGames">Agregar juegos</button>` +
+    `<button type="button" class="cartridge-btn" id="cartPrepareBtn"${locked}>Preparar launcher</button></div>` +
+    `<div id="cartUsage"></div>` +
+    `<div class="cart-steps" id="cartSteps">${renderSteps(apps)}</div>` +
     // Opt-in (#212): a trailer runs 10-100+ MB and takes real time to
-    // transcode, unlike art/description below which are always-on and
-    // basically free — never checked by default.
-    `<label class="cartridge-guide" style="display:flex; align-items:center; gap:8px; cursor:pointer;">` +
-    `<input type="checkbox" id="cartIncludeTrailers"> Incluir trailers (pesa más, tarda más por juego)</label>` +
-    `<div class="cartridge-actions">` +
-    `<button class="cartridge-btn-secondary" id="cartManageBack">Volver a discos</button>` +
+    // transcode, unlike art/description which are always-on and basically
+    // free — never checked by default.
+    `<label class="cartridge-confirm"><input type="checkbox" class="cartridge-pick" id="cartIncludeTrailers"${locked}>` +
+    `<span>Incluir tráilers al preparar (pesan y tardan más)</span></label>` +
+    `<div id="cartPrepareResult" role="status">${notice}</div></div>` +
+    `<div class="settings-card"><h2>Juegos en el cartucho</h2>` +
+    `<div id="cartAppRows">${renderAppRows(apps)}</div>` +
+    (apps.length
+      ? `<div class="cart-foot"><span class="account-hint">Este es el orden en que aparecen en el launcher.</span>` +
+        `<button type="button" class="cartridge-btn-secondary" id="cartRemoveBtn" disabled>Quitar seleccionados…</button></div>`
+      : "") +
+    `</div>` +
     // Reachable even though this drive is already a cartridge (#232) — the
     // only way to wipe and redo one before this was unplugging it and
     // re-triggering the per-game install flow from scratch.
-    `<button class="cartridge-btn-secondary" id="cartReformatBtn">Reformatear</button>` +
-    `<button class="cartridge-btn-secondary" id="cartRemoveBtn" disabled>Quitar seleccionados</button>` +
-    `<button class="cartridge-btn" id="cartPrepareBtn">Preparar launcher</button>` +
-    `</div>` +
-    `<div id="cartPrepareResult"></div>`;
-
-  document.getElementById("cartManageBack").onclick = () => showDriveList();
-  document.getElementById("cartReformatBtn").onclick = () => showFormatConfirm(drive);
-  document.getElementById("cartPrepareBtn").onclick = () =>
-    prepareLauncher(drive, apps, document.getElementById("cartIncludeTrailers").checked);
+    (locked ? "" : `<div class="cart-foot"><span class="account-hint">¿Querés empezar de cero con ${name}?</span>` +
+      `<button type="button" class="cartridge-btn-danger-quiet" id="cartReformatBtn">Borrar y volver a armar…</button></div>`);
 
   const rowsEl = document.getElementById("cartAppRows");
+  rowsEl.inert = !!locked;
+  let usage = null;
+  installAppRows(drive, apps, rowsEl, () => usage);
+  document.getElementById("cartAddGames").onclick = () => document.getElementById("tab-library").click();
+  document.getElementById("cartPrepareBtn").onclick = () =>
+    prepareLauncher(drive, apps, document.getElementById("cartIncludeTrailers").checked);
+  if (!locked) {
+    document.getElementById("cartReformatBtn").onclick = () =>
+      showFormatConfirm(drive, {
+        contents: apps.length
+          ? `Este cartucho tiene ${games(apps.length)}: se borran, y también las partidas que estén guardadas en el disco.`
+          : "Este cartucho todavía no tiene juegos.",
+      });
+  }
+
+  // Adding up every file on a USB drive takes a while (#228): the games are
+  // on screen already, and a scan that fails only leaves the figures out.
+  const [found, prepared] = await Promise.all([
+    invoke("get_cartridge_usage", { mountPoint: drive.mount_point }).catch(() => null),
+    invoke("cartridge_prepared", { mountPoint: drive.mount_point }).catch(() => null),
+  ]);
+  if (!rowsEl.isConnected) return;
+  usage = found;
+  document.getElementById("cartUsage").innerHTML = renderUsage(usage);
+  document.getElementById("cartSteps").innerHTML = renderSteps(apps, usage, prepared);
+  drawAppRows(rowsEl, apps, usage);
+}
+
+// Draws the rows again without losing which ones were ticked.
+function drawAppRows(rowsEl, apps, usage) {
+  const picked = pickedApps(rowsEl);
+  rowsEl.innerHTML = renderAppRows(apps, usage);
+  for (const id of picked) {
+    const box = rowsEl.querySelector(`[data-app-id="${id}"] [data-remove-pick]`);
+    if (box) box.checked = true;
+  }
+}
+
+const pickedApps = rowsEl => [...rowsEl.querySelectorAll("[data-remove-pick]:checked")]
+  .map(c => Number(c.closest("[data-app-id]").dataset.appId));
+
+function installAppRows(drive, apps, rowsEl, usage) {
   const removeBtn = document.getElementById("cartRemoveBtn");
-  const picked = () => [...rowsEl.querySelectorAll("[data-remove-pick]:checked")]
-    .map(c => Number(c.closest(".collection-row").dataset.appId));
-  rowsEl.onchange = () => { removeBtn.disabled = picked().length === 0; };
-  removeBtn.onclick = () => removeApps(drive, apps, picked());
+  if (!removeBtn) return;
+  rowsEl.onchange = () => { removeBtn.disabled = pickedApps(rowsEl).length === 0; };
+  removeBtn.onclick = () => removeApps(drive, apps, pickedApps(rowsEl), usage());
   rowsEl.onclick = async e => {
     const btn = e.target.closest("[data-reorder]");
     if (!btn || btn.disabled) return;
-    const row = btn.closest(".collection-row");
-    const appId = Number(row.dataset.appId);
-    const idx = apps.findIndex(a => a.app_id === appId);
-    const swapWith = btn.dataset.reorder === "up" ? idx - 1 : idx + 1;
-    if (swapWith < 0 || swapWith >= apps.length) return;
-    [apps[idx], apps[swapWith]] = [apps[swapWith], apps[idx]];
-    rowsEl.innerHTML = renderAppRows(apps);
+    const appId = Number(btn.closest("[data-app-id]").dataset.appId);
+    const { reorder } = btn.dataset;
+    const from = apps.findIndex(a => a.app_id === appId);
+    const to = reorder === "up" ? from - 1 : from + 1;
+    if (to < 0 || to >= apps.length) return;
+    [apps[from], apps[to]] = [apps[to], apps[from]];
+    drawAppRows(rowsEl, apps, usage());
+    // The row moved: the keyboard goes with it, to press again.
+    const moved = rowsEl.querySelector(`[data-app-id="${appId}"]`);
+    (moved.querySelector(`[data-reorder="${reorder}"]:not(:disabled)`) || moved.querySelector("[data-reorder]:not(:disabled)"))?.focus();
+    document.getElementById("cartReorderWarn")?.remove();
     try {
       await invoke("reorder_cartridge_apps", {
         mountPoint: drive.mount_point,
@@ -229,9 +340,8 @@ function renderCartridge(drive, apps, usage) {
     } catch (err) {
       // Revert the visual swap — the marker on disk didn't change, so the
       // in-memory `apps` order must not either.
-      [apps[idx], apps[swapWith]] = [apps[swapWith], apps[idx]];
-      rowsEl.innerHTML = renderAppRows(apps);
-      document.getElementById("cartReorderWarn")?.remove();
+      [apps[from], apps[to]] = [apps[to], apps[from]];
+      drawAppRows(rowsEl, apps, usage());
       rowsEl.insertAdjacentHTML(
         "afterend",
         `<div class="cartridge-warn" id="cartReorderWarn">No se pudo guardar el nuevo orden: ${esc(String(err))}</div>`
@@ -242,24 +352,25 @@ function renderCartridge(drive, apps, usage) {
 
 // One failing game (files in use, drive hiccup) must not abort the rest, so
 // each id is its own call and the failures are listed afterwards (#382).
-async function removeApps(drive, apps, ids) {
-  const names = ids.map(id => apps.find(a => a.app_id === id)?.name ?? id);
-  const free = (await invoke("get_cartridge_usage", { mountPoint: drive.mount_point }).catch(() => null))
-    ?.apps.filter(a => ids.includes(a.app_id)).reduce((n, a) => n + a.bytes, 0);
+async function removeApps(drive, apps, ids, usage) {
+  const picked = apps.filter(a => ids.includes(a.app_id));
+  const free = usage?.apps.filter(a => ids.includes(a.app_id)).reduce((n, a) => n + a.bytes, 0);
   const size = free ? ` Se liberan ~${formatBytes(free)}.` : "";
-  if (!confirm(`¿Quitar del cartucho ${names.join(", ")}?${size} Se borran los archivos del juego y no se puede deshacer.`)) return;
+  if (!confirm(`¿Quitar del cartucho ${picked.map(a => a.name).join(", ")}?${size} Se borran los archivos del juego y no se puede deshacer.`)) return;
 
+  const unlock = lockPage();
   const btn = document.getElementById("cartRemoveBtn");
-  btn.disabled = true;
   btn.textContent = "Quitando...";
   const failed = [];
-  for (const id of ids) {
+  for (const app of picked) {
     try {
-      await invoke("remove_from_cartridge", { appId: id, mountPoint: drive.mount_point });
+      await invoke("remove_from_cartridge", { appId: app.app_id, mountPoint: drive.mount_point });
+      state.cartridgeCache.delete(`${app.source}:${app.app_id}`);
     } catch (err) {
-      failed.push(`${apps.find(a => a.app_id === id)?.name ?? id}: ${err}`);
+      failed.push(`${app.name}: ${err}`);
     }
   }
+  unlock();
   await showCartridge(drive);
   if (failed.length) {
     document.getElementById("cartAppRows")?.insertAdjacentHTML(
@@ -268,6 +379,38 @@ async function removeApps(drive, apps, ids) {
     );
   }
 }
+
+// While files are written to a drive nothing else on the page may touch it:
+// not another run, not a wipe, not leaving for another drive. Everything but
+// the progress of what is running goes still.
+function lockPage() {
+  busy = true;
+  const locked = [...body().querySelectorAll("button, input"), ...body().querySelectorAll("#cartAppRows, #cartOthers")]
+    .map(el => ({ el, disabled: el.disabled, inert: el.inert }));
+  for (const { el } of locked) {
+    if ("disabled" in el) el.disabled = true;
+    else el.inert = true;
+  }
+  return () => {
+    busy = false;
+    for (const { el, disabled, inert } of locked) {
+      if ("disabled" in el) el.disabled = disabled;
+      else el.inert = inert;
+    }
+  };
+}
+
+// The art, description, screenshots and trailer of a game come from commands
+// with the same endings, one family per kind of id. GOG and Epic ids mean
+// nothing to Steam or SteamGridDB: those go by title, looking for the same
+// game on Steam first and falling back to SteamGridDB's own search.
+const byTitle = { family: "gog_", args: app => ({ appId: app.app_id, title: app.name }) };
+const ASSETS = {
+  steam: { family: "", args: app => ({ appId: app.app_id }) },
+  gog: byTitle,
+  egs: byTitle,
+  non_steam: { family: "non_steam_", args: app => ({ nonSteamId: app.app_id }) },
+};
 
 // Everything that's shared by the WHOLE cartridge rather than tied to one
 // game's install — the launcher binary, the Linux runtime, and every app's
@@ -300,19 +443,13 @@ async function prepareLauncher(drive, apps, includeTrailers) {
   // Best effort: one missing cover never stops the rest.
   const fetchAsset = (command, args) => downloads.run(command, args).catch(() => {});
 
-  // Found live-testing with the user: nothing stopped "Volver a discos" or
-  // a second "Preparar launcher" click mid-run — either tears down the DOM
-  // nodes this function is still writing to, or races a second copy of the
-  // same invokes. Locked for the duration, restored in `finally` either way.
-  const checkbox = document.getElementById("cartIncludeTrailers");
-  const backBtn = document.getElementById("cartManageBack");
-  const prepareBtn = document.getElementById("cartPrepareBtn");
-  checkbox.disabled = true;
-  backBtn.disabled = true;
-  prepareBtn.disabled = true;
+  // Found live-testing with the user: nothing stopped a second "Preparar
+  // launcher" click mid-run, which races a second copy of the same invokes.
+  const unlock = lockPage();
 
   let symlinkWarning = "";
   let drmNotice = "";
+  let outcome;
   try {
     // Fixes Proton itself, not just standalone/Goldberg — Steam-native
     // Proton launches from the cartridge fail the exact same way without
@@ -377,93 +514,38 @@ async function prepareLauncher(drive, apps, includeTrailers) {
       await downloads.run("bundle_linux_runtime", { mountPoint });
     }
 
-    // GOG apps carry a GOG product id in `app_id`, not a Steam appid, so
-    // none of these three can key off it directly. Each GOG variant tries
-    // to resolve the same title to a Steam listing first (real per-appid
-    // art/description/screenshots when a GOG game also happens to be sold
-    // on Steam) and falls back to SteamGridDB's own title search for art
-    // only when no Steam match exists — description/screenshots have no
-    // non-Steam source wired here at all, so those two are just empty
-    // without a match. Live-reported (#243 follow-up): a downloaded GOG
-    // game showed a blank launcher card next to Steam entries with real art.
-    const steamApps = apps.filter(a => a.source !== "gog" && a.source !== "non_steam");
-    const gogApps = apps.filter(a => a.source === "gog");
-    // Non-Steam shortcuts have their own id space (the Steam shortcut id,
-    // not a real Steam appid) — routing them through `fetch_cartridge_art`/
-    // `fetch_cartridge_description` like a Steam app queried SteamGridDB/the
-    // store with that shortcut id as if it were one. `fetch_non_steam_
-    // cartridge_*` keys off `state.non_steam`/`state.artwork` instead (#236).
-    const nonSteamApps = apps.filter(a => a.source === "non_steam");
-    for (let i = 0; i < steamApps.length; i++) {
-      const app = steamApps[i];
-      setDownloadStatus(`Bajando arte, descripción y capturas (${i + 1}/${steamApps.length}): ${app.name}`);
-      await Promise.all([
-        fetchAsset("fetch_cartridge_art", { appId: app.app_id, mountPoint }),
-        fetchAsset("fetch_cartridge_description", { appId: app.app_id, mountPoint }),
-        fetchAsset("fetch_cartridge_screenshots", { appId: app.app_id, mountPoint }),
-      ]);
+    const fetchFor = (app, what) => {
+      const { family, args } = ASSETS[app.source] || ASSETS.steam;
+      return fetchAsset(`fetch_${family}cartridge_${what}`, { ...args(app), mountPoint });
+    };
+    for (const [i, app] of apps.entries()) {
+      setDownloadStatus(`Bajando arte, descripción y capturas (${i + 1} de ${apps.length}): ${app.name}`);
+      await Promise.all(["art", "description", "screenshots"].map(what => fetchFor(app, what)));
     }
-    for (let i = 0; i < gogApps.length; i++) {
-      const app = gogApps[i];
-      setDownloadStatus(`Bajando arte, descripción y capturas (GOG) (${i + 1}/${gogApps.length}): ${app.name}`);
-      await Promise.all([
-        fetchAsset("fetch_gog_cartridge_art", { appId: app.app_id, title: app.name, mountPoint }),
-        fetchAsset("fetch_gog_cartridge_description", { appId: app.app_id, title: app.name, mountPoint }),
-        fetchAsset("fetch_gog_cartridge_screenshots", { appId: app.app_id, title: app.name, mountPoint }),
-      ]);
-    }
-    for (let i = 0; i < nonSteamApps.length; i++) {
-      const app = nonSteamApps[i];
-      setDownloadStatus(`Bajando arte, descripción y capturas (${i + 1}/${nonSteamApps.length}): ${app.name}`);
-      await Promise.all([
-        fetchAsset("fetch_non_steam_cartridge_art", { nonSteamId: app.app_id, mountPoint }),
-        fetchAsset("fetch_non_steam_cartridge_description", { nonSteamId: app.app_id, mountPoint }),
-        fetchAsset("fetch_non_steam_cartridge_screenshots", { nonSteamId: app.app_id, mountPoint }),
-      ]);
-    }
-
     // Separate loop, after art/description: transcoding a trailer takes
     // real wall-clock time (ffmpeg, not just an HTTP GET), worth its own
     // per-game progress line instead of hiding inside the loop above.
     if (includeTrailers) {
-      for (let i = 0; i < steamApps.length; i++) {
-        const app = steamApps[i];
-        setDownloadStatus(`Bajando trailer (${i + 1}/${steamApps.length}): ${app.name}...`);
-        await fetchAsset("fetch_cartridge_trailer", { appId: app.app_id, mountPoint });
-      }
-      for (let i = 0; i < gogApps.length; i++) {
-        const app = gogApps[i];
-        setDownloadStatus(`Bajando trailer (GOG) (${i + 1}/${gogApps.length}): ${app.name}...`);
-        await fetchAsset("fetch_gog_cartridge_trailer", { appId: app.app_id, title: app.name, mountPoint });
-      }
-      for (let i = 0; i < nonSteamApps.length; i++) {
-        const app = nonSteamApps[i];
-        setDownloadStatus(`Bajando trailer (${i + 1}/${nonSteamApps.length}): ${app.name}...`);
-        await fetchAsset("fetch_non_steam_cartridge_trailer", { nonSteamId: app.app_id, mountPoint });
+      for (const [i, app] of apps.entries()) {
+        setDownloadStatus(`Bajando tráiler (${i + 1} de ${apps.length}): ${app.name}`);
+        await fetchFor(app, "trailer");
       }
     }
     downloads.check();
 
-    result.innerHTML =
-      `<div class="import-result import-result-ok">✓ Cartucho listo — launcher instalado ` +
-      `para Linux y Windows, ${apps.length} juego(s) preparados.</div>` +
+    // Only tells the next visit which games came later: not worth failing for.
+    await invoke("mark_cartridge_prepared", { mountPoint, appIds: apps.map(a => a.app_id) }).catch(() => {});
+    outcome =
+      `<div class="import-result import-result-ok">✓ Launcher listo para Linux y Windows, con ${games(apps.length)}.</div>` +
       drmNotice +
       symlinkWarning;
-
-    // Space just moved a lot (runtime bundled, art/screenshots/trailers
-    // downloaded) — the bar chart drawn before this run started is stale.
-    const usageEl = document.querySelector(".cartridge-usage");
-    if (usageEl) {
-      const usage = await invoke("get_cartridge_usage", { mountPoint }).catch(() => null);
-      usageEl.outerHTML = renderUsage(usage);
-    }
   } catch (e) {
-    result.innerHTML = downloads.cancelled
+    outcome = downloads.cancelled
       ? `<div class="cartridge-guide">Descarga cancelada. El launcher ya quedó copiado: tocá "Preparar launcher" para bajar lo que falta.</div>`
       : `<div class="cartridge-warn">No se pudo terminar de preparar el cartucho: ${esc(String(e))}</div>`;
   } finally {
-    checkbox.disabled = false;
-    backBtn.disabled = false;
-    prepareBtn.disabled = false;
+    unlock();
   }
+  // Space, order of the steps and which games run by themselves just changed.
+  await showCartridge({ ...drive, mount_point: mountPoint }, outcome);
 }

@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tatu_net::Cancel;
 use tauri::{Emitter, Manager, State};
@@ -8,6 +9,7 @@ use crate::SharedState;
 use crate::downloads::Downloads;
 use crate::egs_account::{self, EgsOwnedGame, EgsTokens};
 use crate::egs_download;
+use crate::lookups::Lookups;
 
 /// Delay between per-game catalog lookups during a library sync — same
 /// politeness convention `gog_cmd`'s bulk sync already uses, but shorter:
@@ -19,7 +21,7 @@ use crate::egs_download;
 /// If that becomes the complaint, skip items already in `egs_library`
 /// (catalog metadata for an owned game never changes) before reaching for
 /// parallel lookups.
-const EGS_TITLE_LOOKUP_DELAY_MS: u64 = 100;
+const EGS_TITLE_LOOKUP_DELAY: Duration = Duration::from_millis(100);
 
 #[tauri::command]
 pub fn egs_login_url() -> String {
@@ -68,7 +70,10 @@ pub fn fetch_egs_library(
             .ok_or("No hay una cuenta de Epic Games conectada")?
     };
 
+    let cancel = app.state::<Lookups>().begin();
     std::thread::spawn(move || {
+        // Not left behind by Cancel: the new token pair has to be saved, the
+        // old one no longer works.
         let access_token = match refreshed_access_token(&app, &tokens) {
             Ok(t) => t,
             Err(e) => {
@@ -77,9 +82,11 @@ pub fn fetch_egs_library(
             }
         };
 
-        let entries = match egs_account::fetch_owned_apps(&access_token) {
-            Ok(entries) => entries,
-            Err(e) => {
+        let token = access_token.clone();
+        let owned = tatu_net::run(&cancel, move || egs_account::fetch_owned_apps(&token));
+        let entries = match owned.map_err(String::from) {
+            Ok(Ok(entries)) => entries,
+            Ok(Err(e)) | Err(e) => {
                 let _ = app.emit("egs_library_error", e);
                 return;
             }
@@ -91,13 +98,20 @@ pub fn fetch_egs_library(
             // `None` is a DLC entitlement, skipped — still counted in the
             // progress denominator, which is how many lookups this sync
             // actually has to make.
-            let game = egs_account::resolve_details(&access_token, &entry);
+            let token = access_token.clone();
+            let Ok(game) = tatu_net::run(&cancel, move || {
+                egs_account::resolve_details(&token, &entry)
+            }) else {
+                // Half a library must not replace the one already saved.
+                let _ = app.emit("egs_library_error", "Cancelado");
+                return;
+            };
             let _ = app.emit(
                 "egs_library_progress",
                 serde_json::json!({ "current": i + 1, "total": total, "game": game }),
             );
             games.extend(game);
-            std::thread::sleep(std::time::Duration::from_millis(EGS_TITLE_LOOKUP_DELAY_MS));
+            let _ = cancel.sleep(EGS_TITLE_LOOKUP_DELAY);
         }
 
         let resolved = games.len();

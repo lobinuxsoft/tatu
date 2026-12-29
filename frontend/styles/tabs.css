@@ -1,7 +1,16 @@
-.tabs { display: flex; gap: 0; margin-bottom: 1.2rem; border-bottom: 2px solid var(--border-subtle); }
-.tab { font-family: var(--font-display); padding: 0.6rem 1.2rem; cursor: pointer; color: var(--fg-dim); font-size: 0.82rem; font-weight: 700; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all var(--t-fast); user-select: none; }
+.topbar { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.2rem; border-bottom: 2px solid var(--border-subtle); }
+.tabs { display: flex; flex-wrap: wrap; flex: 1; gap: 0; }
+.tab { background: none; border: none; font-family: var(--font-display); padding: 0.6rem 1.2rem; cursor: pointer; color: var(--fg-dim); font-size: 0.82rem; font-weight: 700; text-transform: var(--display-transform); letter-spacing: var(--display-tracking); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all var(--t-fast); user-select: none; }
 .tab:hover { color: var(--fg-strong); }
-.tab.active { color: var(--accent); border-bottom-color: var(--accent); text-shadow: 0 0 6px rgba(255, 0, 255, 0.5); }
-.tab .tab-count { font-size: 0.7rem; opacity: 0.6; margin-left: 0.3rem; }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); text-shadow: var(--glow-subtle); }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
+/* Settings and help sit apart from what is used every day. */
+#tab-settings { margin-left: auto; }
+.menu-wrap { position: relative; flex: none; }
+.menu { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 50; width: min(21rem, 90vw); background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r); box-shadow: 0 12px 28px var(--overlay); overflow: hidden; }
+.menu button { display: block; width: 100%; padding: 0.65rem 0.9rem; background: none; border: none; border-bottom: 1px solid var(--border-subtle); color: var(--fg); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.menu button:last-child { border-bottom: none; }
+.menu button:hover, .menu button:focus-visible { background: var(--bg-hover); }
+.menu button:focus-visible { outline-offset: -2px; }
+.menu small { display: block; margin-top: 0.15rem; color: var(--fg-dim); font-size: 0.75rem; }

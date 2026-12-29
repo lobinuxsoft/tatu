@@ -1,25 +1,27 @@
 import { invoke } from "../tauri.js";
 import { state, TL, TC } from "../state.js";
 import { esc, fmtDate, mcColor, plainText } from "../utils.js";
-import { doneLoading, startLoading } from "../loading.js";
-import { renderSteam } from "../render/steam.js";
-import { renderEgs } from "../render/egs.js";
 import { emit } from "../tauri.js";
-import { DRM_UNAVAILABLE_SOURCE, renderDrmBadge, renderDrmExplanation, renderPreservabilityBlock } from "./drm_view.js";
-import { openCartridgeModal } from "../modals/cartridge.js";
-import { headerImg, infoRow, infoRowInner, tagsRow } from "./detail_template.js";
+import { DRM_UNAVAILABLE_SOURCE, renderPortability } from "./drm_view.js";
+import {
+  answerBlock,
+  detailTab,
+  detailTabPanel,
+  headerImg,
+  infoRow,
+  loadingPlaceholder,
+  setFigure,
+  setTabCount,
+  tagsRow,
+} from "./detail_template.js";
 
 
-// Caches (DRM, HowLongToBeat, achievements) are refreshed from whichever
-// window the user is looking at. Re-render locally, and tell the other window
-// so the list behind the detail view does not go stale.
+const PORTABLE = "¿Lo puedo jugar en otra PC?";
+const DURATION = "Cuánto dura";
+
+// What is learned here (DRM, HowLongToBeat, achievements) also shows in the
+// library, which is another window: tell it.
 function refreshLibraryViews() {
-  renderSteam();
-  emit("library-updated").catch(() => {});
-}
-
-function refreshEgsLibraryViews() {
-  renderEgs();
   emit("library-updated").catch(() => {});
 }
 
@@ -35,65 +37,37 @@ export async function loadGameDetails(gameId) {
     if (imgEl && g.header_img) imgEl.innerHTML = headerImg(g.header_img);
 
     const metaEl = document.getElementById("dpMetaExtra");
-    if (metaEl) {
-      let extra = "";
-      if (g.developers && g.developers.length) extra += esc(g.developers.join(", "));
-      if (g.metacritic) extra += ` <span class="metacritic-badge ${mcColor(g.metacritic)}">${g.metacritic}</span>`;
-      metaEl.innerHTML = extra;
-    }
+    if (metaEl && g.developers && g.developers.length) metaEl.textContent = g.developers.join(", ");
+    setFigure("dpFigScore", g.metacritic || null, g.metacritic ? "" : "Metacritic no lo puntuó");
+    document.querySelector("#dpFigScore b")?.classList.toggle("metacritic-badge", !!g.metacritic);
+    if (g.metacritic) document.querySelector("#dpFigScore b")?.classList.add(mcColor(g.metacritic));
 
     const infoEl = document.getElementById("dpInfo");
     if (!infoEl) return;
 
     let html = "";
     if (g.short_description) html += `<div class="detail-desc">${esc(plainText(g.short_description))}</div>`;
-
-    html += tagsRow("Generos", g.genres);
-    if (g.developers && g.developers.length) {
-      html += infoRow("Developer", esc(g.developers.join(", ")));
-    }
-    if (g.has_cards) {
-      html += infoRow("Cromos", `<span class="tag tag-cards">\u{1F0CF} Tiene cromos de Steam</span>`);
-    }
-    if (g.metacritic) {
-      html += infoRow("Metacritic", `<span class="metacritic-badge ${mcColor(g.metacritic)}">${g.metacritic}</span>`);
-    }
+    html += answerBlock(PORTABLE, `<p>Consultando...</p>`, { id: "dpDrm" });
+    html += answerBlock(DURATION, `<p>Buscando en HowLongToBeat...</p>`, { id: "dpHltb" });
+    html += tagsRow("Géneros", g.genres);
     if (g.tag) {
-      html += infoRow("Categoria", `<span class="tag ${TC[g.tag]}">${TL[g.tag]}</span>`);
+      html += infoRow("Categoría", `<span class="tag ${TC[g.tag]}">${TL[g.tag]}</span>`);
     }
-    html += infoRow("Horas", g.hours > 0 ? g.hours + "h" : "Sin jugar");
-    html += infoRow("Duracion (HLTB)", `<span style="color:#6e7681">Buscando...</span>`, "dpHltb");
-    html += infoRow("DRM", `<span style="color:#6e7681">Consultando...</span>`, "dpDrm");
-
-    if (!html) html = `<div class="ach-empty">No hay detalles disponibles.</div>`;
-    html = `<div class="detail-info-row"><button class="cartridge-btn" id="cartridgeBtn">💾 Instalar en cartucho</button></div>` + html;
     infoEl.innerHTML = html;
-    document.getElementById("cartridgeBtn").onclick = () => openCartridgeModal(gameId);
     loadHltb(g.name, gameId);
     loadDrm(gameId);
 
     // Dynamically add Cromos tab if details reveal has_cards and tab doesn't exist yet.
     if (g.has_cards && !document.getElementById("dpCromos")) {
-      const tabsEl = document.querySelector(".detail-tabs");
-      if (tabsEl) {
-        const tab = document.createElement("div");
-        tab.className = "detail-tab";
-        tab.dataset.dp = "cromos";
-        tab.textContent = "Cromos";
-        // Before any right-aligned tab (GameNative), not after it.
-        tabsEl.insertBefore(tab, tabsEl.querySelector(".detail-tab-right"));
-      }
-      const panel = document.createElement("div");
-      panel.className = "detail-tab-panel";
-      panel.id = "dpCromos";
-      panel.innerHTML = `<div class="loading"><div class="spinner"></div><br>Cargando cromos...</div>`;
-      document.getElementById("detailContent").appendChild(panel);
-      startLoading("cromos");
+      // Before any right-aligned tab (Gráficos, Android), not after it.
+      document.querySelector(".detail-tab-right")?.insertAdjacentHTML("beforebegin", detailTab("cromos", "Cromos"));
+      document.getElementById("detailContent").insertAdjacentHTML(
+        "beforeend",
+        detailTabPanel("cromos", loadingPlaceholder("Cargando cromos...")),
+      );
       loadCards(gameId);
     }
-    doneLoading("info");
   } catch (e) {
-    doneLoading("info");
     if (state.panelGameId !== gameId) return;
     const infoEl = document.getElementById("dpInfo");
     if (infoEl) infoEl.innerHTML = `<div class="ach-empty">Error al cargar info: ${esc(String(e))}</div>`;
@@ -127,13 +101,14 @@ export async function loadAchievements(gameId) {
     }
     html += `</ul>`;
     if (panel) panel.innerHTML = html;
+    setFigure("dpFigAch", `${done} de ${total}`);
+    setTabCount("logros", `${done}/${total}`);
     state.achProgress[gameId] = [done, total];
-    doneLoading("logros");
     refreshLibraryViews();
   } catch (e) {
-    doneLoading("logros");
     if (state.panelGameId !== gameId) return;
     const errStr = String(e);
+    setFigure("dpFigAch", null, "Sin datos de logros");
     if (errStr.includes("no stats") || errStr.includes("Requested app has no")) {
       if (panel) panel.innerHTML = `<div class="ach-empty">Sin logros</div>`;
     } else if (errStr.includes("not public") || errStr.includes("403")) {
@@ -154,7 +129,6 @@ export async function loadCards(gameId) {
     const cards = data.cards || [];
     if (cards.length === 0) {
       panel.innerHTML = `<div class="ach-empty">No hay cromos disponibles para este juego.</div>`;
-      doneLoading("cromos");
       return;
     }
 
@@ -200,9 +174,8 @@ export async function loadCards(gameId) {
     html += `</div>`;
 
     panel.innerHTML = html;
-    doneLoading("cromos");
+    setTabCount("cromos", `${owned.length}/${total}`);
   } catch (e) {
-    doneLoading("cromos");
     if (state.panelGameId !== gameId) return;
     const errStr = String(e);
     if (errStr.includes("No trading cards")) {
@@ -211,6 +184,16 @@ export async function loadCards(gameId) {
       if (panel) panel.innerHTML = `<div class="ach-empty">Error al cargar cromos: ${esc(errStr)}</div>`;
     }
   }
+}
+
+function portableBlock(id, info, gameName) {
+  const { tone, html } = renderPortability(info, gameName);
+  return answerBlock(PORTABLE, html, { id, tone });
+}
+
+function answerFailed(id, text) {
+  const p = document.querySelector(`#${id} p`);
+  if (p) p.textContent = text;
 }
 
 export async function loadDrm(gameId) {
@@ -223,17 +206,10 @@ export async function loadDrm(gameId) {
     if (!el) return;
     const game = state.G.find(x => x.id === gameId);
     const gameName = game ? game.name : "";
-    const badge = renderDrmBadge(info);
-    const explanation = renderDrmExplanation(info);
-    const preservation = renderPreservabilityBlock(info, gameName);
-    el.innerHTML = infoRowInner("DRM", `${badge}${explanation}${preservation}`, "div", "drm-detail-value");
+    el.outerHTML = portableBlock("dpDrm", info, gameName);
   } catch (_) {
     if (state.panelGameId !== gameId) return;
-    const value = document.querySelector("#dpDrm .detail-info-value");
-    if (value) {
-      value.textContent = "Error";
-      value.style.color = "#f85149";
-    }
+    answerFailed("dpDrm", "No pude averiguarlo ahora.");
   }
 }
 
@@ -245,26 +221,19 @@ export async function loadEgsDrm(gameId, title) {
     const info = await invoke("get_egs_game_drm", { appId: gameId, title });
     if (info.source !== DRM_UNAVAILABLE_SOURCE) {
       state.egsDrmCache[gameId] = info;
-      refreshEgsLibraryViews();
+      refreshLibraryViews();
     }
     // egs_detail.js names its view `egs:<id>`.
     if (state.panelGameId !== `egs:${gameId}`) return;
     const el = document.getElementById("dpEgsDrm");
     if (!el) return;
-    const badge = renderDrmBadge(info);
-    const explanation = renderDrmExplanation(info);
-    const preservation = renderPreservabilityBlock(info, title);
-    el.innerHTML = infoRowInner("DRM", `${badge}${explanation}${preservation}`, "div", "drm-detail-value");
+    el.outerHTML = portableBlock("dpEgsDrm", info, title);
   } catch (_) {
     // The backend already turns "PCGamingWiki couldn't be asked" into a
     // normal answer that says why; this only catches something unexpected,
     // which still isn't the game's fault, so it reads as missing data.
     if (state.panelGameId !== `egs:${gameId}`) return;
-    const value = document.querySelector("#dpEgsDrm .detail-info-value");
-    if (value) {
-      value.textContent = "Sin datos";
-      value.style.color = "#484f58";
-    }
+    answerFailed("dpEgsDrm", "No pude averiguarlo ahora.");
   }
 }
 
@@ -275,27 +244,27 @@ export async function loadHltb(gameName, gameId) {
     const el = document.getElementById("dpHltb");
     if (!el) return;
     if (!r) {
-      const value = el.querySelector(".detail-info-value");
-      if (value) {
-        value.textContent = "No encontrado";
-        value.style.color = "#484f58";
-      }
+      answerFailed("dpHltb", "HowLongToBeat no lo tiene.");
+      setFigure("dpFigStory", null, "HowLongToBeat no lo tiene");
       return;
     }
     state.hltbCache[gameId] = r;
-    let html = '<div style="display:flex;gap:1rem;flex-wrap:wrap">';
-    if (r.main_hours > 0) html += `<span class="tag tag-genre">Historia: ${r.main_hours}h</span>`;
-    if (r.extra_hours > 0) html += `<span class="tag tag-ach">Main+Extra: ${r.extra_hours}h</span>`;
-    if (r.completionist_hours > 0) html += `<span class="tag tag-cards">100%: ${r.completionist_hours}h</span>`;
-    html += "</div>";
-    el.innerHTML = infoRowInner("Duracion (HLTB)", html);
+    const parts = [
+      [r.main_hours, "la historia"],
+      [r.extra_hours, "con extras"],
+      [r.completionist_hours, "al 100%"],
+    ].filter(([hours]) => hours > 0);
+    el.outerHTML = answerBlock(
+      DURATION,
+      `<p>${parts.map(([hours, what]) => `<b>${hours} h</b> ${what}`).join(" · ") || "HowLongToBeat no tiene horas cargadas."}</p>` +
+        `<p class="detail-answer-note">Según HowLongToBeat.</p>`,
+      { id: "dpHltb" },
+    );
+    setFigure("dpFigStory", r.main_hours > 0 ? `${r.main_hours} h` : null);
     refreshLibraryViews();
   } catch (_) {
     if (state.panelGameId !== gameId) return;
-    const value = document.querySelector("#dpHltb .detail-info-value");
-    if (value) {
-      value.textContent = "Error";
-      value.style.color = "#f85149";
-    }
+    answerFailed("dpHltb", "No pude consultar HowLongToBeat ahora.");
+    setFigure("dpFigStory", null, "No pude consultar HowLongToBeat");
   }
 }
