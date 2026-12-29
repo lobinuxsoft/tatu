@@ -13,7 +13,6 @@
 .lib-filters fieldset { border: 0; min-width: 0; }
 .lib-filters legend { font-family: var(--font-display); font-weight: 700; font-size: 0.85rem; color: var(--fg); margin-bottom: 0.4rem; }
 .lib-filters label { display: flex; align-items: center; gap: 0.5rem; min-height: 1.8rem; font-family: inherit; font-weight: 400; font-size: 0.85rem; text-transform: none; letter-spacing: normal; color: var(--fg); cursor: pointer; }
-.lib-filters input { width: 16px; height: 16px; flex: none; accent-color: var(--success-strong); cursor: pointer; }
 .lib-filters .cnt { color: var(--fg-dim); font-size: 0.78rem; }
 .lib-stores { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; flex: 1; }
 .chip { padding: 0.25rem 0.8rem; background: none; border: 1px solid var(--border-muted); border-radius: 999px; color: var(--fg-dim); font: inherit; font-size: 0.82rem; cursor: pointer; }
@@ -37,7 +36,8 @@
 .lib-table td { height: 3.2rem; font-family: var(--font-body); font-size: 0.85rem; font-weight: 400; color: var(--fg-dim); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lib-table td:nth-child(1) { text-align: center; }
 .lib-table td:nth-child(2) { text-align: left; }
-.lib-table td:nth-child(1) input { width: 18px; height: 18px; }
+/* Green: here a tick means finished, not chosen. */
+.lib-table { --check: var(--success-strong); }
 .lib-letter, .lib-letter:hover { background: none; cursor: default; }
 .lib-letter th { padding: 0.8rem 0.6rem 0.3rem; text-align: left; font-family: var(--font-display); font-size: 1.1rem; color: var(--accent); }
 .lib-letter span { margin-left: 0.6rem; font-family: var(--font-body); font-size: 0.8rem; font-weight: 400; color: var(--fg-dim); }
