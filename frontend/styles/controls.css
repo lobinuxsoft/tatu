@@ -1,0 +1,44 @@
+/* Form controls the system would paint its own way: with a light GTK theme
+   they come out white, whatever theme Tatu has. Here they are drawn with the
+   theme's colors, once, for the whole app. */
+
+/* The selector outweighs the single class each drop-down gets its look from. */
+select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%),
+                    linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+  background-position: calc(100% - 18px) center, calc(100% - 12px) center;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
+select option { background-color: var(--bg-panel); color: var(--fg); font-family: var(--font-body); }
+
+/* --check is what a ticked one is filled with. */
+input[type="checkbox"], input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  vertical-align: middle;
+  border: 2px solid var(--fg-muted);
+  border-radius: var(--r-sm);
+  background: transparent;
+  cursor: pointer;
+  transition: border-color var(--t-fast), background var(--t-fast);
+}
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:hover:not(:disabled), input[type="radio"]:hover:not(:disabled) { border-color: var(--check, var(--accent)); }
+input[type="checkbox"]:checked { background: var(--check, var(--accent)); border-color: var(--check, var(--accent)); }
+input[type="checkbox"]:checked::after { content: ""; width: 0.3rem; height: 0.55rem; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+input[type="radio"]:checked { border-color: var(--check, var(--accent)); }
+input[type="radio"]:checked::after { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--check, var(--accent)); }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* A number is typed; the arrow keys still step it. */
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
