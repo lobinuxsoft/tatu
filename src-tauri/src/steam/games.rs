@@ -201,8 +201,13 @@ pub fn fetch_single_detail(game: &mut Game) -> bool {
 
 /// Fetch details from the Steam Store API for a batch of app IDs.
 /// Steam rate-limits to ~200 requests per 5 minutes, so we sleep between calls.
-/// `on_progress` is called after each game with (current, total).
-pub fn fetch_details_for(games: &mut [Game], on_progress: impl Fn(usize, usize)) {
+/// `on_progress` is called after each game with (current, total). Cancelled,
+/// it leaves in `games` what it had got to.
+pub fn fetch_details_for(
+    games: &mut [Game],
+    cancel: &tatu_net::Cancel,
+    on_progress: impl Fn(usize, usize),
+) {
     let total = games.len();
     for (i, game) in games.iter_mut().enumerate() {
         if !game.genres.is_empty() {
@@ -210,9 +215,18 @@ pub fn fetch_details_for(games: &mut [Game], on_progress: impl Fn(usize, usize))
             continue;
         }
 
-        fetch_single_detail(game);
+        let mut detailed = game.clone();
+        let Ok(detailed) = tatu_net::run(cancel, move || {
+            fetch_single_detail(&mut detailed);
+            detailed
+        }) else {
+            return;
+        };
+        *game = detailed;
         on_progress(i + 1, total);
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        if cancel.sleep(std::time::Duration::from_millis(300)).is_err() {
+            return;
+        }
     }
 }
 

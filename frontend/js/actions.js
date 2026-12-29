@@ -1,6 +1,6 @@
 import { invoke, listen } from "./tauri.js";
 import { state } from "./state.js";
-import { formatBytes } from "./utils.js";
+import { formatBytes, gCat } from "./utils.js";
 import { runJob } from "./job.js";
 import { renderLibrary, renderLibrarySoon } from "./library/library.js";
 
@@ -120,6 +120,36 @@ function drmStep(name, command, prefix, cache) {
 const STEAM_DRM = drmStep("Protección en Steam", "fetch_all_drm", "drm", "drmCache");
 const EPIC_DRM = drmStep("Protección en Epic", "fetch_all_egs_drm", "egs_drm", "egsDrmCache");
 
+// How long each game takes, from HowLongToBeat: one title at a time and with
+// a breather, since it is a site for people. A game it doesn't have stays
+// without one; when it stops answering there is no point in going on.
+const DURATION = {
+  name: "Cuánto duran",
+  async run(report, signal) {
+    const pending = state.G.filter(g => gCat(g) === "game" && !state.hltbCache[g.id]);
+    const stopped = new Promise(resolve => signal.addEventListener("abort", () => resolve(null), { once: true }));
+    let found = 0;
+    let silent = 0;
+    for (const [i, game] of pending.entries()) {
+      if (signal.aborted) break;
+      report("Cuánto duran", i + 1, pending.length);
+      try {
+        const hltb = await Promise.race([invoke("search_hltb", { appId: game.id, gameName: game.name }), stopped]);
+        silent = 0;
+        if (hltb) {
+          state.hltbCache[game.id] = hltb;
+          found++;
+          renderLibrarySoon();
+        }
+      } catch (e) {
+        if (++silent === 3) throw `HowLongToBeat no responde (${e})`;
+      }
+      await Promise.race([new Promise(resolve => setTimeout(resolve, 700)), stopped]);
+    }
+    return `Cuánto duran (${games(found)})`;
+  },
+};
+
 export const syncSteam = () => runJob([STEAM, THIS_PC]);
 export const syncGog = () => runJob([GOG, THIS_PC]);
 export const syncEpic = () => runJob([EPIC, THIS_PC]);
@@ -136,7 +166,7 @@ export function refreshAll() {
 
 export function fetchMissing() {
   return runJob([
-    ...(state.G.length ? [STEAM_DETAILS, STEAM_DRM] : []),
+    ...(state.G.length ? [STEAM_DETAILS, DURATION, STEAM_DRM] : []),
     ...(state.EGS.length ? [EPIC_DRM] : []),
   ]);
 }

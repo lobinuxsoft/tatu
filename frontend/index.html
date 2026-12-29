@@ -34,7 +34,7 @@
       <button type="button" class="sync-btn" id="refreshBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="refreshMenu">Actualizar ▾</button>
       <div class="menu" id="refreshMenu" role="menu" aria-labelledby="refreshBtn" hidden>
         <button type="button" role="menuitem" tabindex="-1" data-refresh="all">Actualizar todo<small>Tus tiendas, qué está instalado, tamaños y cartuchos conectados</small></button>
-        <button type="button" role="menuitem" tabindex="-1" data-refresh="missing">Buscar datos que faltan<small>Géneros, estudios y si andan en otra PC. Más o menos 1 segundo por juego</small></button>
+        <button type="button" role="menuitem" tabindex="-1" data-refresh="missing">Buscar datos que faltan<small>Géneros, estudios, cuánto duran y si andan en otra PC. Unos segundos por juego, y se puede cancelar</small></button>
         <button type="button" role="menuitem" tabindex="-1" data-refresh="import">Traer terminados de Steam…<small>Marca los juegos de una colección tuya, como TERMINADOS</small></button>
       </div>
     </div>
@@ -58,6 +58,7 @@
   <div class="job" id="job" hidden>
     <span id="jobText" role="status"></span>
     <span class="job-track" id="jobTrack" hidden><span class="job-bar" id="jobBar"></span></span>
+    <button type="button" class="cartridge-btn-secondary" id="jobCancel" hidden>Cancelar</button>
     <button type="button" class="job-close" id="jobClose" aria-label="Cerrar aviso" hidden>&times;</button>
   </div>
 
@@ -176,15 +177,15 @@
         <summary>Por qué falta un dato</summary>
         <div class="help-text">
           <p>Cada dato sale de una fuente distinta, y por eso puede faltar uno y estar los demás.
-            <strong>Actualizar → Buscar datos que faltan</strong> completa géneros, estudios y protección, a más o menos un
-            segundo por juego.</p>
+            <strong>Actualizar → Buscar datos que faltan</strong> completa géneros, estudios, duración y protección, a unos
+            segundos por juego. Se puede cancelar: lo que ya encontró queda.</p>
           <table class="help-table">
             <tr><th>Dato</th><th>De dónde</th><th>Qué necesita</th></tr>
             <tr><td>Biblioteca y horas</td><td>API de Steam</td><td>Tu API key</td></tr>
             <tr><td>Logros</td><td>API de Steam</td><td>API key y <strong>perfil público</strong></td></tr>
             <tr><td>Cromos e insignias</td><td>Tu página de la comunidad de Steam y Steam Card Exchange</td>
               <td><strong>Perfil e inventario públicos</strong></td></tr>
-            <tr><td>Duración</td><td>HowLongToBeat</td><td>Nada. Se busca al abrir la ficha</td></tr>
+            <tr><td>Duración</td><td>HowLongToBeat</td><td>Nada. En los de Steam se busca al abrir la ficha o con «Buscar datos que faltan»</td></tr>
             <tr><td>Si anda en otra PC</td><td>La tienda de Steam, PCGamingWiki y el catálogo de GOG</td>
               <td>Un usuario de PCGamingWiki suma datos</td></tr>
             <tr><td>Tamaño</td><td>Los archivos de Steam en esta PC</td><td>Nada</td></tr>
