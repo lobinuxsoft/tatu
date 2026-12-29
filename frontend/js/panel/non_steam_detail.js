@@ -68,7 +68,7 @@ function appIdRow(game) {
     `<div class="detail-info-row">` +
     `<span class="detail-info-label">SteamAppID</span>` +
     `<span class="detail-info-value">` +
-    `<input type="number" id="nsAppIdInput" min="1" placeholder="ej. 379720" value="${game.steam_app_id || ""}">` +
+    `<input type="number" id="nsAppIdInput" class="ns-meta-input" style="width:9rem" min="1" placeholder="ej. 379720" value="${game.steam_app_id || ""}">` +
     ` <button class="cartridge-btn-secondary" id="nsAppIdSave">Guardar</button>` +
     `</span>` +
     `</div>` +
@@ -90,7 +90,7 @@ function installRootRow(game) {
     `<div class="detail-info-row">` +
     `<span class="detail-info-label">Carpeta del juego</span>` +
     `<span class="detail-info-value">` +
-    `<input type="text" id="nsRootInput" value="${esc(installRootOf(game))}" style="width:22rem">` +
+    `<input type="text" id="nsRootInput" class="ns-meta-input" value="${esc(installRootOf(game))}" style="width:22rem">` +
     ` <button class="cartridge-btn-secondary" id="nsRootBrowse">📁</button>` +
     ` <button class="cartridge-btn-secondary" id="nsRootSave">Guardar</button>` +
     `</span>` +

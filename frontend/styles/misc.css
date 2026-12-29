@@ -1,20 +1,6 @@
 .loading { text-align: center; padding: 3rem; color: var(--fg-dim); }
 .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-/* Every drop-down draws its own arrow. Left to the system it keeps the
-   system's colors: with a light GTK theme, our light text on white. The
-   selector outweighs the single class each one gets its look from. */
-select:not([multiple]) {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 2rem;
-  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%),
-                    linear-gradient(135deg, var(--accent) 50%, transparent 50%);
-  background-position: calc(100% - 18px) center, calc(100% - 12px) center;
-  background-size: 6px 6px, 6px 6px;
-  background-repeat: no-repeat;
-}
-select option { background-color: var(--bg-panel); color: var(--fg); font-family: var(--font-body); }
 .theme-select {
   width: 100%;
   padding: 0.55rem 0.85rem;
