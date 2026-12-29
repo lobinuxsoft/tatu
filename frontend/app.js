@@ -105,8 +105,24 @@ document.getElementById("importOverlay").addEventListener("click", e => {
 });
 
 // --- Library tools ---
-installLibraryTools({ render: renderLibrary, look: { installed: refreshInstalled, cartridge: refreshCartridges } });
-installLetters(document.getElementById("content"));
+const content = document.getElementById("content");
+// The tools stay on screen while the list is far down: what they bring starts
+// from the top.
+const showFromTop = () => { renderLibrary(); content.scrollTop = 0; };
+installLibraryTools({ render: showFromTop, look: { installed: refreshInstalled, cartridge: refreshCartridges } });
+installLetters(content);
+
+// Nothing but the open tab scrolls, so the browser only pages through it with
+// the keyboard inside it. From the tabs or the search box it's done here.
+document.addEventListener("keydown", e => {
+  const to = { PageDown: 1, PageUp: -1 }[e.key];
+  if (!to || e.target.closest("textarea, select, .modal-overlay")) return;
+  const panel = document.querySelector(".tab-panel.active");
+  const area = panel.contains(content) ? content : panel;
+  if (area.contains(e.target)) return;
+  e.preventDefault();
+  area.scrollBy({ top: to * area.clientHeight * 0.9 });
+});
 
 // --- Completed checkboxes ---
 function showCompleted(source, id, done) {
@@ -134,7 +150,7 @@ onCompletedElsewhere(({ source, id, done }) => showCompleted(source, id, done));
 // #187: a game opens in its own window, so it can be moved, resized past this
 // window's bounds, and left open beside the list. `source` tells the backend
 // which library to look the id up in: the stores share no namespace.
-document.getElementById("content").addEventListener("click", e => {
+content.addEventListener("click", e => {
   if (e.target.type === "checkbox") return;
   const box = e.target.closest("tr")?.querySelector("input[data-id]");
   if (!box) return;

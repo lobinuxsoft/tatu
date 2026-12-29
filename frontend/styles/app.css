@@ -1,0 +1,20 @@
+/* The main window: what is above stays, and only the open tab scrolls below
+   it. In the library that is the list alone, with its column titles. The
+   scroll areas go from side to side, so the wheel works on the margins too
+   and the bar sits at the window's edge; --side keeps what is in them in the
+   middle. The game window has its own layout (detail.css). */
+.app { --side: max(1rem, calc((100vw - 960px) / 2)); padding: 0; overflow: hidden; }
+.app .container { display: flex; flex-direction: column; max-width: none; height: 100vh; padding-top: 1rem; }
+.app .topbar, .app .update-banner, .app .job, .app footer { flex: none; margin-left: var(--side); margin-right: var(--side); }
+.app .tab-panel { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 var(--side) 1rem; }
+.app footer { margin-top: 0; padding: 0.5rem 0; }
+
+.app #panel-library { padding: 0; }
+.app #panel-library.active { display: flex; flex-direction: column; }
+/* In a low window the open filters give way first, then the list, and as a
+   last resort the whole tab scrolls. */
+.app .lib-tools { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 0 var(--side); }
+.app .lib-row { flex: none; }
+.app .lib-filters { flex: 0 1 auto; min-height: 5rem; overflow-y: auto; }
+/* scroll-padding: what is jumped to stops under the column titles. */
+#content { flex: 1 1 0; min-height: 9rem; overflow-y: auto; padding: 0 var(--side); scroll-padding-top: 2.4rem; container-type: size; }
