@@ -1,29 +1,41 @@
 # Roadmap and Status
 
-Tatu is **early-stage and not yet production-ready**. The backlog tracker is usable day to day; the cheat runtime works but coverage varies by game and engine; the cartridge/launcher subsystem has a real v0.14.0 release behind it (Linux-verified, Windows build untested on real hardware as of that release).
+As of **version 0.25.1** (December 29, 2026). Tatu is usable every day on Linux, where it is developed and tested. Windows has a build of every release, but it gets little testing.
 
-## In flight
+## What works today
 
-- **[#332](https://github.com/lobinuxsoft/tatu/issues/332) — Epic Games Store integration.** Owned games + downloads, `legendary` as the reference implementation. Next real coding task.
-- **[#339](https://github.com/lobinuxsoft/tatu/issues/339) — DRM-free save sync.** Full design in [[Save Sync Design]]. Approved by design, no sub-issues written yet — awaiting go-ahead to start.
-- **[#203](https://github.com/lobinuxsoft/tatu/issues/203) — Player-side launcher epic** (run cartridge games without Steam). Core mechanism (install-location awareness, shortcut creation, non-Steam launch) works and is live-verified on Linux. Remaining: [#207](https://github.com/lobinuxsoft/tatu/issues/207) (Windows execution path — run the Goldberg-patched exe directly) is not implemented, and [#209](https://github.com/lobinuxsoft/tatu/issues/209) (Steam shortcut + art for GOG games) is mechanism-complete but never tested on Windows.
+- One library for Steam, GOG, Epic and your Steam shortcuts, with search, filters and story length.
+- A window per game with achievements, trading cards, artwork and an answer to "can I play this on another PC?".
+- Cartridges on Linux: format the drive, add games from any of the four sources, and play them on another Linux PC.
+- Adding a cartridge to Steam on another PC, with shortcuts and artwork for GOG games and your own shortcuts.
+- OptiScaler and newer DLSS, FSR and XeSS files in installed games.
+- Sending games to Android and measuring how they run.
+- Signed updates from inside the app.
 
-## Other open issues
+## What's missing
 
-| # | Title |
+| Issue | What it is |
 |---|---|
-| [#308](https://github.com/lobinuxsoft/tatu/issues/308) | Reuse an already-installed Steam Linux Runtime instead of always downloading from Valve |
-| [#251](https://github.com/lobinuxsoft/tatu/issues/251) | Cartridge registration: `cartridge_id`, launcher hash, register/unregister UI |
-| [#233](https://github.com/lobinuxsoft/tatu/issues/233) | Launcher: full media gallery — all trailers w/ playback, soundtrack, artbook |
-| [#189](https://github.com/lobinuxsoft/tatu/issues/189) | Reach Steam's full-resolution trading card artwork |
-| [#186](https://github.com/lobinuxsoft/tatu/issues/186) | Manual non-Steam game library — fill in data Steam cannot provide |
+| [#207](https://github.com/lobinuxsoft/tatu/issues/207) | Play straight from the launcher on Windows. Today it only does so on Linux. |
+| [#339](https://github.com/lobinuxsoft/tatu/issues/339) | Carry DRM-free saves between PCs. Designed in [[Save Sync Design]], not started. |
+| [#345](https://github.com/lobinuxsoft/tatu/issues/345) | Epic games on the cartridge. The download works; telling which Epic games really run without Epic is on hold. |
+| [#233](https://github.com/lobinuxsoft/tatu/issues/233) | A full gallery in the launcher: every trailer, soundtrack and artbook. |
+| [#189](https://github.com/lobinuxsoft/tatu/issues/189) | Trading card artwork at full resolution. |
+| [#376](https://github.com/lobinuxsoft/tatu/issues/376) | A panel for recompiled games ("recomps"). |
 
-## Frozen — do not start without the user asking again
+Without an issue yet: formatting a cartridge from Windows.
 
-- **[#181](https://github.com/lobinuxsoft/tatu/issues/181) — Win32 cheat memory backend.** Would let cheats run on Windows. Frozen; see [[Architecture]] for why the current backend is Linux-only by construction.
-- **[#135](https://github.com/lobinuxsoft/tatu/issues/135) — In-process `.so` cheat extension** (speedhack + big alloc + state, "Phase E"). Explicitly deferred.
-- **[#128](https://github.com/lobinuxsoft/tatu/issues/128) — Native Linux CE runtime pivot epic.** The pivot itself already happened (this is the tracking epic, largely historical at this point) — the Wine-side bridge it replaced is gone, see [[Architecture]].
+## Dropped
 
-## Process note: why issues sit open after shipping
+- **Cheats.** Removed in 0.25.0, together with everything that supported them: `.CT` tables, Cheat Engine and the REFramework installer. The issues about them ([#181](https://github.com/lobinuxsoft/tatu/issues/181), [#135](https://github.com/lobinuxsoft/tatu/issues/135)) were closed as not planned.
+- **Registering cartridges with an ID** ([#251](https://github.com/lobinuxsoft/tatu/issues/251)). Cartridges already work without it.
 
-Because `Closes #N` only fires when a PR **containing that text** is the one that actually merges to `main`, and the real release flow is feature-branch → `development` (PR merge, has `Closes #N`) → `main` (separate auto-generated release-please promotion PR, does **not** carry `Closes #N`) — GitHub's auto-close never fires for `main`. Several fully-shipped issues have sat open for multiple sessions as a result before being manually audited and closed. Not fixed yet; a real process gap, not a one-off mistake.
+## Recent versions
+
+| Version | Date | Main changes |
+|---|---|---|
+| 0.25.1 | Dec 29, 2026 | Menus, checkboxes and circles follow the theme. Only the game list scrolls. |
+| 0.25.0 | Dec 29, 2026 | One library for every store, one *Actualizar* menu, a rearranged game window and *Cartucho* tab, durations looked up in bulk. Cheats removed. |
+| 0.24.0 | Dec 26, 2026 | *Reportar un problema*, *Cancelar* on every download, slow downloads no longer cut. |
+
+The full list is in the [changelog](https://github.com/lobinuxsoft/tatu/blob/main/CHANGELOG.md).

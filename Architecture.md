@@ -1,46 +1,61 @@
 # Architecture
 
-Tatu has two halves that run on different machines and never talk to each other over a network: the **tracker** (Tauri desktop app, where you manage your library) and the **cartridge/launcher** (a portable Godot binary that ships on the removable drive itself and runs on whatever machine the cartridge is plugged into).
+Tatu has two halves that run on different machines and never talk to each other over a network:
 
-See [[Cartridge and Launcher]] for the second half in detail. This page covers the crate layout and where the cheat runtime fits.
+- the **tracker**, the desktop app where you manage your library, and
+- the **launcher**, a small Godot program that travels on the cartridge and runs on whatever PC the drive is plugged into.
+
+The tracker prepares everything ahead of time; the launcher only reads what it finds on the drive.
 
 ```
-┌──────────────────────────────┐
-│        tatu-tracker          │   Tauri 2 + vanilla ES modules
-│  Steam library · .CT import  │   Also owns: cartridge prepare/install,
-│  cheat toggles · undo log    │   DRM detection, GOG/EGS account linking
-└──────────────┬───────────────┘
-               │
-        ┌──────▼───────┐
-        │ tatu-engine  │   CE Auto-Assembler parser + x86_64 assembler
-        └──────┬───────┘   + executor.  OS-agnostic.
-               │
-        ┌──────▼───────┐
-        │  tatu-mem    │   MemoryAccess trait, AOB scan, pointer chains,
-        └──────┬───────┘   CE address expressions.  OS-agnostic.
-               │
-   ┌───────────┴────────────┐
-   │                        │
-┌──▼─────────────┐   ┌──────▼──────────┐
-│ cheat-runtime  │   │   tatu-win      │   #181, not written yet
-│ ptrace backend │   │ Win32 backend   │
-└────────────────┘   └─────────────────┘
+         your PC                                      another PC
+┌───────────────────────────┐                ┌───────────────────────────┐
+│       tatu-tracker        │                │       tatu-launcher       │
+│  Tauri 2 + ES modules     │                │  Godot 4.7, GDScript      │
+│  library · accounts ·     │   cartridge    │  game list · play ·       │
+│  graphics · Android ·     ├───────────────▶│  add to that PC's Steam   │
+│  cartridge preparation    │   (USB drive)  │                           │
+└─────────────┬─────────────┘                └───────────────────────────┘
+              │
+   ┌──────────┼───────────────┬────────────────┐
+┌──▼─────┐ ┌──▼──────────┐ ┌──▼───────────┐ ┌──▼───────────┐
+│tatu-net│ │tatu-android │ │tatu-upscalers│ │ tatu-updater │
+└────────┘ └─────────────┘ └──────────────┘ └──────────────┘
 ```
 
-## Component roles
+This page covers the tracker. For the drive and the launcher, see [[Cartridge and Launcher]].
+
+## Components
 
 | Component | Role |
 |-----------|------|
-| **tatu-tracker** (`src-tauri/`) | Desktop app. Steam library view, `.CT` import, per-game cheat toggles, orphan recovery UI, **and** the cartridge/DRM/prepare pipeline (`src-tauri/src/cartridge/`, `src-tauri/src/drm/`, `src-tauri/src/gog_account/`, `src-tauri/src/gog_download/`, `src-tauri/src/steam/`). The frontend under `frontend/` is plain ES modules — no bundler, no framework. |
-| **tatu-mem** | Backend-agnostic memory primitives: `MemoryAccess` trait, AOB pattern scan, pointer-chain walk, typed read/write, CE address-expression parser. |
-| **tatu-engine** | Backend-agnostic CE Auto-Assembler engine: script parser, x86_64 assembler (`iced-x86`), executor state machine. |
-| **cheat-runtime** | Linux cheat backend. `process_vm_readv`/`writev`, `ptrace` attach + POKEDATA, region enumeration from `/proc/<pid>/maps`, ELF symbol lookup, codecave allocator, freeze worker, orphan-hook persistence. |
-| **cheat-mono-collector** | Proxy DLL dropped next to a Unity game so Proton loads it; reports Mono/IL2CPP class and field offsets back over a loopback socket. |
-| **ce-launcher** | Installs and launches [Cheat Engine](https://www.cheatengine.org/) for Linux — for authoring the `.CT` tables Tatu consumes. |
-| **launcher/** (Godot 4.7, GDScript) | The standalone binary vendored onto every cartridge. Reads the cartridge's own game list and Steam CEF client state, applies non-Steam shortcuts, resolves install locations. Runs on the target machine, not the one running the tracker — **zero network dependency on the Godot side** by design (`feedback_tatu_prepares_launcher_consumes`: the tracker prepares everything ahead of time, the launcher only consumes it). |
+| **tatu-tracker** (`src-tauri/`) | The desktop app: library, accounts, game window, graphics, Android and cartridge preparation. |
+| **frontend/** | Its interface. Plain ES modules, with no bundler and no framework. |
+| **tatu-net** (`crates/`) | Every network call and download goes through here. |
+| **tatu-android** (`crates/`) | Talks to a phone through `adb`: copies games and measures performance. |
+| **tatu-upscalers** (`crates/`) | Finds DLSS, FSR and XeSS files in a game, installs OptiScaler and puts the originals back. |
+| **tatu-updater** (`crates/`) | Checks for a new release, verifies it and swaps the program. |
+| **launcher/** | The Godot program that ends up on every cartridge. |
 
-## Cheats: Linux-only, by construction
+Inside `src-tauri/src/`:
 
-The cheat runtime is built on `ptrace`, `process_vm_readv`, `/proc/<pid>/maps` and ELF symbol lookup — none of which exist on Windows. `tatu-mem` and `tatu-engine` above it are OS-agnostic; what's missing is the Win32 sibling of `cheat-runtime`, tracked in [#181](https://github.com/lobinuxsoft/tatu/issues/181) (currently frozen, not being worked on). Until it lands, the Windows tracker build doesn't register cheat commands at all and the Cheats tab isn't rendered.
+| Folder | Role |
+|---|---|
+| `commands/` | What the interface can ask the app to do. |
+| `steam/` | Steam Web API, the Steam client's local files, collections. |
+| `gog_account/`, `gog_download/` | GOG sign-in, owned games and downloads. |
+| `egs_account/`, `egs_download/` | The same for Epic. |
+| `drm/` | Works out which protection a game has, from several sources. |
+| `cartridge/` | Formats, fills and prepares the drive. |
 
-The Wine-side bridge (`tatu-bridge`, `tatu-launcher`, `tatu-proto`) described in earlier revisions of the README was removed in [#128](https://github.com/lobinuxsoft/tatu/issues/128) — a Proton game is a normal Linux process from the kernel's point of view, so the whole Win32 detour bought nothing `ptrace` didn't already give directly.
+## Rules the code follows
+
+- **Local first.** There is no Tatu server and no telemetry. State is one JSON file in the user's config folder: see [Where your data lives](Using-Tatu#where-your-data-lives).
+- **Only silence ends a network call.** A call is dropped after 60 seconds without receiving anything, and the count starts again with every byte that arrives. A slow download is never cut while data keeps coming, and downloads can be cancelled.
+- **Files it replaces are kept.** Graphics changes and Goldberg keep the original next to the replacement.
+- **Updates are verified.** A new version is installed only if its checksum and its minisign signature match.
+- **The cartridge holds nothing that belongs to one PC.** No absolute paths, and no record of where a game was copied on another machine.
+
+## Linux and Windows
+
+Both builds come from the same code. These parts exist only on Linux: formatting a cartridge, fixing links on NTFS, checking a game's installed files for protection, and Proton's own upscaler upgrades. On the other PC, the launcher can start games by itself only on Linux ([#207](https://github.com/lobinuxsoft/tatu/issues/207)).
